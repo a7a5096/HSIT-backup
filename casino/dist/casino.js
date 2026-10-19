@@ -53,8 +53,8 @@ function showGame(id){
   if(app.active){notify('Finish your active blackjack round first.');return;}
   const game=app.catalog.find(g=>g.id===id);if(!game)return;app.game=game;app.picks=[];
   $('gameName').textContent=game.name;$('gameCategory').textContent=game.category.toUpperCase();$('gameStage').innerHTML=art(id);$('gameOptions').innerHTML=options(id);$('roundAsset').textContent=app.asset;
-  $('gameRule').textContent=game.rule;$('gameRtp').textContent='Theoretical return: '+game.rtp;$('gameMessage').textContent=app.ready?'Choose your stake and read the rules before playing.':'Real-money play is closed. Wallet and release verification are pending.';
-  $('bet').disabled=!app.ready||!!sessionStorage.getItem('hsit-pending-bet');$('bet').hidden=false;for(const id of ['hit','stand','double'])$(id).hidden=true;
+  $('gameRule').textContent=game.rule;$('gameRtp').textContent='Theoretical return: '+game.rtp;$('gameMessage').textContent=app.asset==='PLAY'?'Free PLAY mode. Choose a stake to play.':app.ready?'Choose your stake and read the rules before playing.':'Real-money play is closed. Wallet and release verification are pending.';
+  $('bet').disabled=(!app.ready&&app.asset!=='PLAY')||(app.asset!=='PLAY'&&!!sessionStorage.getItem('hsit-pending-bet'));$('bet').hidden=false;for(const id of ['hit','stand','double'])$(id).hidden=true;
   $('proof').textContent='No wager submitted.';
   $('paytable').textContent=game.id==='plinko'?'13 bins; bin i multiplier = weight[i] × 4096 × 97 / '+app.plinkoDenom+'\nWeights: '+app.plinko.join(', '):game.id==='wheel'?'Segments: 16 × 0, 8 × 1, 4 × 2, 2 × 3, 1 × 4, 1 × 5':'';
   $('gameDialog').showModal();
