@@ -67,10 +67,12 @@ function renderResult(result){
     app.active={id:result.id,step:result.step,asset:result.asset};$('bet').hidden=true;for(const id of ['hit','stand','double'])$(id).hidden=false;
     const cards=c=>c===null?'?':['A','2','3','4','5','6','7','8','9','10','J','Q','K'][c%13]+['♠','♥','♦','♣'][Math.floor(c/13)];
     $('gameStage').innerHTML='<div class="game-result"><p>Dealer</p><div class="cards">'+result.result.dealer.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div><p>Your hand · '+result.result.playerValue+'</p><div class="cards">'+result.result.player.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div></div>';
+    window.HSITEffects?.render(app.game.id,result);
     $('double').disabled=result.result.player.length!==2;$('gameMessage').textContent='Choose your next action.';return;
   }
   app.active=null;$('bet').hidden=false;for(const id of ['hit','stand','double'])$(id).hidden=true;
   $('gameStage').innerHTML='<div class="game-result"><b>'+escape(fmt(result.payout,decimals[result.asset]))+'</b><p>'+escape(result.asset)+' gross return</p><p>'+escape(JSON.stringify(result.result))+'</p></div>';
+  window.HSITEffects?.render(app.game.id,result);
   $('gameMessage').textContent='Round settled. Stake: '+fmt(result.stake,decimals[result.asset])+' '+result.asset+'.';$('proof').textContent=JSON.stringify(result.proof,null,2);
 }
 async function wager(){
