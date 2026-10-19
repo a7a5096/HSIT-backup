@@ -6,10 +6,11 @@ const hashToken = token => createHash('sha256').update(token).digest('hex');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 export class FreshIdentity {
-  constructor(store, env, {clock = Date.now} = {}) {
+  constructor(store, env, {clock = Date.now, accessGate = null} = {}) {
     this.store = store;
     this.env = env;
     this.clock = clock;
+    this.accessGate = accessGate;
   }
   configured() { return true; }
   async startSession(user) {
@@ -41,13 +42,15 @@ export class FreshIdentity {
     const username = typeof input?.username === 'string' ? input.username.trim() : '';
     if (!/^[a-zA-Z0-9_-]{3,40}$/.test(username)) throw fail(400, 'Username must be 3–40 letters, digits, hyphens or underscores');
     const id = 'casino:' + randomUUID();
+    if (!this.accessGate) throw fail(503, 'Invitation service unavailable');
     const passwordHash = await bcrypt.hash(password, 12);
     try {
       await this.store.transaction(async () => {
+        await this.accessGate.consumeInvite(input.inviteCode, id);
         await this.store.insert('casino_users', {
           id, email, username, passwordHash, created: this.clock(), status: 'unverified'
         }, false);
-        await this.store.audit('account-created', id, 'new-casino-only-account');
+        await this.store.audit('account-created', id, 'invite-only-casino-account');
       });
     } catch (error) {
       if (error.code === 11000) throw fail(409, 'Email or username already registered');
