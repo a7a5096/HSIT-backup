@@ -95,9 +95,9 @@ export class Payments {
   async markBroadcast(id,txid){
     this.engine.ready();
     const s=this.store,w=await s.one('withdrawals',{id},{});
-    need(w&&w.status==='queued','Withdrawal is not awaiting broadcast');
+    need(w&&['queued','review_required'].includes(w.status),'Withdrawal is not awaiting a transaction hash');
     need(txPattern[w.asset]?.test(txid||''),'Invalid transaction hash');
-    await s.update('withdrawals',{id,status:'queued'},{$set:{status:'submitted',txid,broadcast_at:Date.now()}});
+    await s.update('withdrawals',{id,status:{$in:['queued','review_required']}},{$set:{status:'submitted',txid,broadcast_at:Date.now(),verification_error:null}});
     await s.audit('withdrawal-broadcast-recorded',w.player,txid);
     return {id,status:'submitted',txid};
   }
@@ -117,7 +117,12 @@ export class Payments {
 
   async verifySubmittedWithdrawal(w){
     const result=await this.blockchair.verifyWithdrawal(w);
-    if(!result.valid&&result.confirmations>0){
+    if(result.found===false && BigInt(Date.now())-(w.broadcast_at||0n)>1800000n){
+      await this.store.update('withdrawals',{id:w.id,status:'submitted'},{$set:{status:'review_required',verification_error:'transaction-not-found'}});
+      await this.store.audit('withdrawal-review-required',w.player,w.id);
+      return {id:w.id,status:'review_required'};
+    }
+    if(result.found!==false&&!result.valid){
       await this.store.update('withdrawals',{id:w.id,status:'submitted'},{$set:{status:'review_required',verification_error:'transaction-mismatch'}});
       await this.store.audit('withdrawal-review-required',w.player,w.id);
       return {id:w.id,status:'review_required'};
