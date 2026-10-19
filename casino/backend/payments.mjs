@@ -1,3 +1,4 @@
+import { requireAllowedLocation } from './jurisdiction.mjs';
 import * as bitcoin from 'bitcoinjs-lib';
 import { getAddress } from 'ethers';
 import { randomUUID } from 'node:crypto';
@@ -25,6 +26,7 @@ export class Payments {
     const p=await this.store.one('players',{id:player},{});
     need(p?.kyc==='approved'&&p?.aml==='approved'&&p?.age_verified===1n,'Verification required before deposits');
     need((p?.skill_verified_at||0n)>0n,'Skill-testing question must be completed before deposits');
+    requireAllowedLocation(p,this.env);
     need(p.excluded_until<BigInt(Date.now()),'Self-excluded players cannot deposit');
     return this.custody.issue(player,asset);
   }
