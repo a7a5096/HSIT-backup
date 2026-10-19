@@ -84,6 +84,14 @@ All `/api/operations/*` endpoints require `Authorization: Bearer <OPERATIONS_TOK
 - `POST /api/operations/withdrawal/broadcast`
 - `POST /api/operations/withdrawal/cancel`
 
+## Geographic access controls
+
+Operator approval now requires **both residence country/province and current country/province**. Canada requires valid two-letter provincial codes; an Alberta residence **or** current Alberta location is rejected. Both the deposit-address issuance and wagering server routes recheck this state and require that the location-verification record be no more than one hour old.
+
+The administrative endpoint `POST /api/operations/player/verify` must receive `jurisdiction` (residence country), `residenceProvince` (if Canada), `currentCountry`, `currentProvince` (if current country is Canada), and `locationEvidenceReference` in addition to the prior player ID, identity evidence and limits. The operator must obtain independent and reliable evidence; these input values are **not** geolocation by themselves.
+
+**Important:** These checks are based on operator-supplied, auditable assertions. They are not a live network or device geolocation integration, and cannot independently prevent a player changing location after verification. A verified geolocation provider and target-market legal review remain prerequisites for public real-money operation. A Curaçao licensing target does not authorize serving Canadian provinces by itself.
+
 ## Release controls
 
 Real-money deposit issuance and wagering are fail-closed. `releaseReadiness()` requires explicit production configuration, including:
