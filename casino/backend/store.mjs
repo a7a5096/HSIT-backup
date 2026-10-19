@@ -15,7 +15,7 @@ export const json = value => JSON.stringify(value,(_,v)=>typeof v==='bigint'?v.t
 const MAX=9_000_000_000_000_000_000n;
 const immutable=new Set(['transfers','fundings','outflows','audit']);
 const defaults={
- accounts:{balance:0n},players:{kyc:'pending',age_verified:0n,jurisdiction:null,aml:'pending',excluded_until:0n,daily_loss_limit:0n,daily_wager_limit:0n,maximum_stake:0n,session_expires:0n},
+ accounts:{balance:0n},players:{kyc:'pending',age_verified:0n,skill_verified_at:0n,jurisdiction:null,aml:'pending',excluded_until:0n,daily_loss_limit:0n,daily_wager_limit:0n,maximum_stake:0n,session_expires:0n},
  limits:{daily_loss_limit:0n,daily_wager_limit:0n,maximum_stake:0n},activity:{wager:0n,loss:0n,at_risk:0n},rounds:{step:0n,status:'prepared'},
  round_wagers:{},casino_users:{},invites:{},skill_challenges:{},requests:{},audit:{},withdrawals:{},deposits:{credited:0n},addresses:{},fundings:{},outflows:{},transfers:{},sessions:{},locks:{}
 };
