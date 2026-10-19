@@ -19,6 +19,7 @@ export class FreshIdentity {
     const expires = now + 3600000;
     await this.store.transaction(async () => {
       await this.store.insert('players', {id: user.id}, true);
+      if (!(await this.store.one('play_tokens',{player:user.id},{}))) await this.store.insert('play_tokens',{player:user.id,balance:100n,granted:100n,created:now},false);
       await this.store.update('players',{id:user.id},{$set:{session_expires:expires}});
       await this.store.remove('sessions', {expires: {$lte: now}});
       await this.store.insert('sessions', {hash: hashToken(token), player: user.id, expires, created: now}, false);
