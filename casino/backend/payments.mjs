@@ -1,226 +1,152 @@
-import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { atomicAmount } from './store.mjs';
-const need = (v, m) => {
-  if (!v) throw Error(m);
+
+const need=(v,m)=>{if(!v)throw Error(m);};
+const txPattern={
+  BTC:/^[a-f0-9]{64}$/i,
+  ETH:/^0x[a-f0-9]{64}$/i,
+  USDT:/^0x[a-f0-9]{64}$/i
 };
-export function verifyWebhook(raw, timestamp, signature, secret, now = Date.now()) {
-  need(typeof secret === 'string' && secret.length >= 32, 'Webhook authentication not configured');
-  need(/^\d{13}$/.test(timestamp || '') && Math.abs(now - Number(timestamp)) <= 300000, 'Webhook timestamp expired');
-  need(/^[a-f0-9]{64}$/i.test(signature || ''), 'Invalid webhook signature');
-  const expected = createHmac('sha256', secret).update(timestamp + '.' + raw).digest();
-  need(timingSafeEqual(expected, Buffer.from(signature, 'hex')), 'Invalid webhook signature');
-}
+
 export class Payments {
-  constructor(engine) {
-    this.engine = engine;
-    this.store = engine.store;
-    this.env = engine.env;
+  constructor(engine,custody,blockchair){
+    this.engine=engine;
+    this.store=engine.store;
+    this.env=engine.env;
+    this.custody=custody;
+    this.blockchair=blockchair;
   }
-  async provider(path, payload, idempotencyKey) {
-    const base = new URL(this.env.WALLET_PROVIDER_URL);
-    need(base.protocol === 'https:', 'Wallet provider must use HTTPS');
-    const response = await fetch(new URL(path, base), {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        Authorization: 'Bearer ' + this.env.WALLET_PROVIDER_KEY,
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey
-      },
-      body: JSON.stringify(payload)
-    });
-    need(response.ok, 'Wallet provider unavailable');
-    return response.json();
-  }
-  async depositAddress(player, asset) {
+
+  async depositAddress(player,asset){
     this.engine.ready();
-    need(['BTC', 'ETH', 'USDT'].includes(asset), 'Unsupported asset');
-    const p = await this.store.one("players", {
-      "id": player
-    }, {});
-    need(p?.kyc === 'approved' && p?.aml === 'approved' && p?.age_verified === 1n, 'Verification required before deposits');
-    need((p?.skill_verified_at || 0n) > 0n, 'Skill-testing question must be completed before deposits');
-    need(p.excluded_until < BigInt(Date.now()), 'Self-excluded players cannot deposit');
-    const old = await this.store.one("addresses", {
-      "player": player,
-      "asset": asset
-    }, {});
-    if (old) return old;
-    const data = await this.provider('/v1/deposit-addresses', {
-      customerReference: player,
-      asset
-    }, 'address-' + player + '-' + asset);
-    need(typeof data.id === 'string' && typeof data.address === 'string' && data.address.length <= 200 && data.asset === asset && typeof data.chain === 'string', 'Invalid wallet provider address response');
-    await this.store.insert("addresses", {
-      "id": data.id,
-      "player": player,
-      "asset": asset,
-      "address": data.address,
-      "chain": data.chain
-    }, true);
-    return await this.store.one("addresses", {
-      "id": data.id,
-      "player": player
-    }, {});
+    need(['BTC','ETH','USDT'].includes(asset),'Unsupported asset');
+    const p=await this.store.one('players',{id:player},{});
+    need(p?.kyc==='approved'&&p?.aml==='approved'&&p?.age_verified===1n,'Verification required before deposits');
+    need((p?.skill_verified_at||0n)>0n,'Skill-testing question must be completed before deposits');
+    need(p.excluded_until<BigInt(Date.now()),'Self-excluded players cannot deposit');
+    return this.custody.issue(player,asset);
   }
-  async depositEvent(event) {
-    need(typeof event.addressId==='string'&&event.addressId.length<=200,'Invalid address identifier');
-    this.engine.ready();
-    need(event.finalized === true && event.screening === 'approved', 'Only finalized, screened deposits can be credited');
-    const s = this.store,
-      a = await s.one("addresses", {
-        "id": event.addressId
-      }, {});
-    need(a && a.asset === event.asset && a.chain === event.chain && a.address === event.address, 'Unknown deposit destination');
-    const amount = atomicAmount(event.amount, event.asset);
-    need(typeof event.txid === 'string' && /^[a-zA-Z0-9:_-]{16,200}$/.test(event.txid) && typeof event.output === 'string' && event.output.length <= 100, 'Invalid transaction reference');
-    return await s.transaction(async () => {
-      const existing = await s.one("fundings", {
-        "chain": event.chain,
-        "txid": event.txid,
-        "output": event.output
-      }, {});
-      if (existing) {
-        need(existing.amount === amount && (await s.one("accounts", {
-          "id": existing.account
-        }, {
-          "projection": {
-            "owner": 1
-          }
-        })).owner === a.player, 'Conflicting duplicate deposit');
-        return {
-          credited: true,
-          duplicate: true
-        };
-      }
-      const account = await s.account(a.player, a.asset);
-      await s.insert("fundings", {
-        "id": randomUUID(),
-        "account": account.id,
-        "amount": amount,
-        "chain": event.chain,
-        "txid": event.txid,
-        "output": event.output,
-        "created": Date.now()
-      }, false);
-      await s.audit('deposit-finalized', a.player, event.txid);
-      return {
-        credited: true
-      };
+
+  async creditCandidate(address,candidate){
+    need(candidate.finalized===true,'Deposit is not final');
+    need(candidate.address.toLowerCase()===address.address.toLowerCase(),'Deposit address mismatch');
+    need(candidate.asset===address.asset&&candidate.chain===address.chain,'Deposit asset mismatch');
+    const amount=BigInt(candidate.atomic);
+    need(amount>0n,'Invalid deposit amount');
+    const s=this.store;
+    return s.transaction(async()=>{
+      const existing=await s.one('fundings',{chain:candidate.chain,txid:candidate.txid,output:candidate.output},{});
+      if(existing)return {credited:true,duplicate:true};
+      const account=await s.account(address.player,address.asset);
+      await s.insert('fundings',{
+        id:randomUUID(),account:account.id,amount,chain:candidate.chain,txid:candidate.txid,
+        output:candidate.output,confirmations:candidate.confirmations,created:Date.now()
+      },false);
+      await s.audit('deposit-finalized',address.player,candidate.txid);
+      return {credited:true};
     });
   }
-  async requestWithdrawal(player, key, input) {
-    this.engine.ready();
-    const amount = atomicAmount(input.amount, input.asset);
-    need(typeof input.destination === 'string' && input.destination.length >= 26 && input.destination.length <= 100 && !/\s/.test(input.destination), 'Invalid destination');
-    if (input.asset !== 'BTC') need(/^0x[0-9a-f]{40}$/i.test(input.destination), 'Invalid EVM address');
-    return await this.engine.idempotent(player, key, {
-      action: 'withdraw',
-      ...input
-    }, async () => {
-      const s = this.store,
-        p = await s.one("players", {
-          "id": player
-        }, {});
-      // Exclusion never prevents withdrawal. AML holds are explicit and separate.
-      need(p?.kyc === 'approved' && p?.aml === 'approved', 'Withdrawal verification required');
-      const id = randomUUID();
-      await s.transfer((await s.account(player, input.asset)).id, (await s.account(id, input.asset, 'withdrawal')).id, amount, 'withdrawal-reserve', id);
-      await s.insert("withdrawals", {
-        "id": id,
-        "player": player,
-        "asset": input.asset,
-        "amount": amount,
-        "destination": input.destination,
-        "status": 'queued',
-        "created": Date.now()
-      }, false);
-      await s.audit('withdrawal-queued', player, id);
-      return {
-        id,
-        status: 'queued',
-        amount,
-        asset: input.asset
-      };
-    });
-  }
-  async dispatchWithdrawal(id) {
-    this.engine.ready();
-    const s = this.store,
-      w = await s.one("withdrawals", {
-        "id": id
-      }, {});
-    need(w, 'Unknown withdrawal');
-    if (['settled', 'rejected'].includes(w.status)) return {
-      id,
-      status: w.status
-    };
-    // Provider must validate address checksum, chain, sanctions, source of funds and idempotency.
-    // Timeout preserves the reserve. Retry uses exactly the same provider idempotency key.
-    const response = await this.provider('/v1/withdrawals', {
-      customerReference: w.player,
-      asset: w.asset,
-      atomicAmount: w.amount.toString(),
-      destination: w.destination,
-      reference: w.id
-    }, w.id);
-    need(typeof response.id === 'string' && response.id.length <= 200, 'Invalid provider withdrawal response');
-    await s.update("withdrawals", {
-      "id": id,
-      "status": {
-        "$in": ["queued", "submitted"]
-      }
-    }, {
-      "$set": {
-        "status": "submitted",
-        "provider_reference": response.id
-      }
-    });
-    return {
-      id,
-      status: 'submitted'
-    };
-  }
-  async withdrawalEvent(event) {
-    const s = this.store;
-    return await s.transaction(async () => {
-      const w = await s.one("withdrawals", {
-        "id": event.reference
-      }, {});
-      need(w && w.provider_reference === event.providerReference, 'Unknown provider withdrawal');
-      if (w.status === 'settled' || w.status === 'rejected') return {
-        status: w.status,
-        duplicate: true
-      };
-      need(['settled', 'rejected'].includes(event.status), 'Invalid withdrawal event status');
-      const reserve = await s.account(w.id, w.asset, 'withdrawal');
-      need(reserve.balance === w.amount, 'Withdrawal reserve mismatch');
-      if (event.status === 'rejected') {
-        need(event.neverBroadcast === true, 'Ambiguous withdrawal cannot be refunded automatically');
-        await s.transfer(reserve.id, (await s.account(w.player, w.asset)).id, w.amount, 'withdrawal-refund', w.id);
-      } else {
-        need(event.finalized === true && typeof event.txid === 'string' && /^[a-zA-Z0-9:_-]{16,200}$/.test(event.txid), 'Withdrawal must be finalized');
-        await s.insert("outflows", {
-          "id": w.id,
-          "account": reserve.id,
-          "amount": w.amount,
-          "provider_reference": event.providerReference,
-          "txid": event.txid,
-          "created": Date.now()
-        }, false);
-      }
-      await s.update("withdrawals", {
-        "id": w.id
-      }, {
-        "$set": {
-          "status": event.status
+
+  async scanDeposits(){
+    const addresses=await this.store.find('addresses',{},{});
+    let checked=0,credited=0,errors=0;
+    for(const address of addresses){
+      try{
+        const deposits=await this.blockchair.deposits(address);
+        checked+=deposits.length;
+        for(const candidate of deposits){
+          if(!candidate.finalized)continue;
+          const result=await this.creditCandidate(address,candidate);
+          if(!result.duplicate)credited++;
         }
-      });
-      await s.audit('withdrawal-' + event.status, w.player, w.id);
-      return {
-        status: event.status
-      };
+      }catch(error){
+        errors++;
+        console.error('Deposit scan failed addressId='+address.id+' code='+(error.code||error.name||'Error'));
+      }
+    }
+    return {addresses:addresses.length,checked,credited,errors};
+  }
+
+  async requestWithdrawal(player,key,input){
+    this.engine.ready();
+    const amount=atomicAmount(input.amount,input.asset);
+    need(typeof input.destination==='string'&&input.destination.length>=26&&input.destination.length<=100&&!/\s/.test(input.destination),'Invalid destination');
+    if(input.asset!=='BTC')need(/^0x[0-9a-f]{40}$/i.test(input.destination),'Invalid EVM address');
+    return this.engine.idempotent(player,key,{action:'withdraw',...input},async()=>{
+      const s=this.store,p=await s.one('players',{id:player},{});
+      need(p?.kyc==='approved'&&p?.aml==='approved','Withdrawal verification required');
+      const id=randomUUID();
+      await s.transfer((await s.account(player,input.asset)).id,(await s.account(id,input.asset,'withdrawal')).id,amount,'withdrawal-reserve',id);
+      await s.insert('withdrawals',{id,player,asset:input.asset,amount,destination:input.destination,status:'queued',created:Date.now()},false);
+      await s.audit('withdrawal-queued',player,id);
+      return {id,status:'queued',amount,asset:input.asset};
     });
+  }
+
+  async queuedWithdrawals(){
+    return this.store.find('withdrawals',{status:{$in:['queued','submitted','review_required']}},{
+      projection:{id:1,player:1,asset:1,amount:1,destination:1,status:1,txid:1,created:1},
+      sort:{created:1},limit:100
+    });
+  }
+
+  async markBroadcast(id,txid){
+    this.engine.ready();
+    const s=this.store,w=await s.one('withdrawals',{id},{});
+    need(w&&w.status==='queued','Withdrawal is not awaiting broadcast');
+    need(txPattern[w.asset]?.test(txid||''),'Invalid transaction hash');
+    await s.update('withdrawals',{id,status:'queued'},{$set:{status:'submitted',txid,broadcast_at:Date.now()}});
+    await s.audit('withdrawal-broadcast-recorded',w.player,txid);
+    return {id,status:'submitted',txid};
+  }
+
+  async cancelWithdrawal(id){
+    const s=this.store,w=await s.one('withdrawals',{id},{});
+    need(w&&w.status==='queued','Only an unbroadcast withdrawal can be cancelled');
+    return s.transaction(async()=>{
+      const reserve=await s.account(w.id,w.asset,'withdrawal');
+      need(reserve.balance===w.amount,'Withdrawal reserve mismatch');
+      await s.transfer(reserve.id,(await s.account(w.player,w.asset)).id,w.amount,'withdrawal-cancel',w.id);
+      await s.update('withdrawals',{id,status:'queued'},{$set:{status:'rejected',rejected_at:Date.now()}});
+      await s.audit('withdrawal-rejected',w.player,w.id);
+      return {id,status:'rejected'};
+    });
+  }
+
+  async verifySubmittedWithdrawal(w){
+    const result=await this.blockchair.verifyWithdrawal(w);
+    if(!result.valid&&result.confirmations>0){
+      await this.store.update('withdrawals',{id:w.id,status:'submitted'},{$set:{status:'review_required',verification_error:'transaction-mismatch'}});
+      await this.store.audit('withdrawal-review-required',w.player,w.id);
+      return {id:w.id,status:'review_required'};
+    }
+    if(!result.finalized)return {id:w.id,status:'submitted',confirmations:result.confirmations};
+    return this.store.transaction(async()=>{
+      const current=await this.store.one('withdrawals',{id:w.id},{});
+      if(current.status==='settled')return {id:w.id,status:'settled',duplicate:true};
+      need(current.status==='submitted','Withdrawal state changed');
+      const reserve=await this.store.account(w.id,w.asset,'withdrawal');
+      need(reserve.balance===w.amount,'Withdrawal reserve mismatch');
+      await this.store.insert('outflows',{
+        id:w.id,account:reserve.id,amount:w.amount,provider_reference:w.txid,txid:w.txid,created:Date.now()
+      },false);
+      await this.store.update('withdrawals',{id:w.id,status:'submitted'},{$set:{status:'settled',settled_at:Date.now(),confirmations:result.confirmations}});
+      await this.store.audit('withdrawal-settled',w.player,w.txid);
+      return {id:w.id,status:'settled',confirmations:result.confirmations};
+    });
+  }
+
+  async scanWithdrawals(){
+    const rows=await this.store.find('withdrawals',{status:'submitted'},{sort:{created:1},limit:100});
+    let settled=0,errors=0;
+    for(const row of rows){
+      try{const r=await this.verifySubmittedWithdrawal(row);if(r.status==='settled')settled++;}
+      catch(error){errors++;console.error('Withdrawal verification failed id='+row.id+' code='+(error.code||error.name||'Error'));}
+    }
+    return {checked:rows.length,settled,errors};
+  }
+
+  async scan(){
+    return {deposits:await this.scanDeposits(),withdrawals:await this.scanWithdrawals()};
   }
 }
