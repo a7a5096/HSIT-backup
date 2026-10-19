@@ -123,21 +123,24 @@ async function ensureSkill(){
     return true;
   }catch(e){notify(e.message);return false;}
 }
-const registerLink=document.createElement('button');
-registerLink.type='button';registerLink.textContent='Create new casino account';
-$('loginForm').appendChild(registerLink);
-registerLink.onclick=async()=>{
-  const username=prompt('Choose a username (3–40 letters, numbers, _ or -)');
-  if(username===null)return;
-  registerLink.disabled=true;
+$('registerForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const button=e.currentTarget.querySelector('button[type="submit"]');
+  const message=$('registerMessage');
+  const username=$('registerUsername').value.trim(),email=$('registerEmail').value.trim(),password=$('registerPassword').value;
+  if(!/^[a-zA-Z0-9_-]{3,40}$/.test(username)){message.textContent='Use 3–40 letters, numbers, underscores or hyphens for your username.';return;}
+  if(password.length<12){message.textContent='Use a password of at least 12 characters.';return;}
+  button.disabled=true;message.textContent='Creating your account…';
   try{
-    await api('/api/session/register',{username,email:$('email').value,password:$('password').value});
+    await api('/api/session/register',{username,email,password});
     app.signedIn=true;$('login').textContent='Sign out';
     $('loginDialog').close();$('exclude').disabled=false;loadWallet();
-    notify('New casino account created.');await ensureSkill();
-  }catch(e){$('loginMessage').textContent=e.message;}
-  finally{registerLink.disabled=false;$('password').value='';}
-};
+    $('registerPassword').value='';
+    notify('Account created. Deposits and wagering require verification.');
+    await ensureSkill();
+  }catch(e){message.textContent=e.message;}
+  finally{button.disabled=false;}
+});
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('/api/session/login',{email:$('email').value,password:$('password').value});app.signedIn=true;$('login').textContent='Sign out';$('loginDialog').close();$('exclude').disabled=false;loadWallet();notify('Signed in.');await ensureSkill();}catch(e){$('loginMessage').textContent=e.message;}finally{$('password').value='';button.disabled=false;}});
 $('deposit').onclick=async()=>{try{const result=await api('/api/wallet/address',{asset:$('walletAsset').value});$('walletMessage').textContent=result.address+' · '+result.chain;}catch(e){$('walletMessage').textContent=e.message;}};
 $('withdraw').onclick=async()=>{try{const result=await api('/api/wallet/withdraw',{asset:$('walletAsset').value,amount:$('withdrawAmount').value,destination:$('destination').value},crypto.randomUUID());$('walletMessage').textContent='Withdrawal '+result.id+' is '+result.status+'.';loadWallet();}catch(e){$('walletMessage').textContent=e.message;}};
