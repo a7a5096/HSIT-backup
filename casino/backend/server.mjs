@@ -6,13 +6,15 @@ import { Store, json } from './store.mjs';
 import { Engine, releaseReadiness } from './engine.mjs';
 import { Payments, verifyWebhook } from './payments.mjs';
 import { FreshIdentity } from './fresh-identity.mjs';
+import { AccessGate } from './access-gate.mjs';
 import { CATALOG, publicBlackjack } from './games.mjs';
 const root = resolve(import.meta.dirname, '../dist');
 let store;
 try { store = await Store.open(); } catch(error) { console.error('MongoDB startup failed ('+(error.code||error.name)+'). Check database access and replica-set configuration.'); process.exit(1); }
 const engine = new Engine(store, process.env),
-  payments = new Payments(engine);
-const identity = new FreshIdentity(store, process.env);
+  payments = new Payments(engine),
+  accessGate = new AccessGate(store);
+const identity = new FreshIdentity(store, process.env, {accessGate});
 const publicOrigin = process.env.PUBLIC_ORIGIN;
 const bad = (status, message) => Object.assign(Error(message), {
   status
@@ -136,6 +138,12 @@ async function handle(request, response) {
     }
     const user = await identity.authenticate(request),
       key = request.headers['idempotency-key'];
+    if (path === '/api/skill/challenge' && modifying) return reply(response, 200, await accessGate.createChallenge(user));
+    if (path === '/api/skill/answer' && modifying) return reply(response, 200, await accessGate.answerChallenge(user, input));
+    if (path === '/api/operations/invites' && modifying) {
+      admin(request);
+      return reply(response, 201, await accessGate.createInvite({days: Number(input.days || 30)}));
+    }
     if (path === '/api/session' && request.method === 'GET') return reply(response, 200, {
       id: user
     });
