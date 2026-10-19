@@ -134,6 +134,10 @@ async function handle(request, response) {
       admin(request);
       return reply(response, 200, await payments.queuedWithdrawals());
     }
+    if (path === '/api/operations/wallets' && request.method === 'GET') {
+      admin(request);
+      return reply(response, 200, await store.find('addresses',{}, {projection:{id:1,player:1,asset:1,address:1,chain:1},sort:{player:1,asset:1}}));
+    }
     if (path === '/api/operations/scan' && modifying) {
       admin(request);
       return reply(response, 200, await payments.scan());
