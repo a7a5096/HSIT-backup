@@ -7,7 +7,7 @@ This is a separate casino development build, not a certified or production-ready
 - Nine server-side game engines: fixed-ticket bingo, 12-row Plinko, dice, European roulette, six-deck blackjack, three-wheel slot, five-reel slot, a 32-segment wheel, and an instant fixed-prize lottery.
 - Responsive casino lobby, game rules and controls, wallet and account screens.
 - Integer amounts in BTC satoshis, ETH wei and USDT atomic units. UBT is not accepted as a blockchain asset because its redemption and backing were not verified.
-- SQLite WAL storage, transactional transfers, append-only ledger history, stake and house-liability escrow, encrypted unrevealed server seeds, commit/reveal verification, per-currency limits, risk reservations and self-exclusion.
+- MongoDB replica-set storage, multi-document transactions with majority writes, application-enforced append-only ledger history, stake and house-liability escrow, encrypted unrevealed server seeds, commit/reveal verification, per-currency limits, risk reservations and self-exclusion.
 - Persisted idempotent bet and withdrawal requests, versioned blackjack actions, signed callback validation, duplicate deposit prevention, and reserved withdrawals that are not refunded after an ambiguous provider timeout.
 - A generic wallet-provider integration contract. No actual provider has been selected or connected. No blockchain payout was tested.
 - Read-only HSIT account authentication using the source-confirmed MongoDB `users` collection and bcrypt password hashes. Sessions use separate opaque server-side tokens, stored as SHA-256 digests and transported only in Secure, HttpOnly, SameSite cookies. The original `/api/auth` endpoint is not called because its GET and login handlers process bot payouts and mutate the original database. The new integration requires a new MongoDB credential with read-only access to users; it remains closed until configured and accepted.
@@ -23,10 +23,10 @@ Use Node 24 or later. The identity integration uses pinned `mongodb` and `bcrypt
 ```sh
 npm ci --ignore-scripts
 npm test
-PUBLIC_ORIGIN=http://localhost:10000 DATABASE_PATH=./data/hsit.sqlite npm start
+PUBLIC_ORIGIN=http://localhost:10000 CASINO_MONGODB_URI="<Atlas URI>" npm start
 ```
 
-The server binds to `0.0.0.0:$PORT` and serves both the frontend and API. It starts with real-money operations closed. For Render, it needs a paid web service and a persistent disk at `/var/data`, using the supplied Dockerfile. A free ephemeral service must not hold financial records. The existing Render service is untouched.
+The server binds to `0.0.0.0:$PORT` and serves both the frontend and API. It starts with real-money operations closed. For Render, the supplied Dockerfile runs MongoDB integration tests before starting. All persistent state is held in Atlas; no Render disk is required. Set `CASINO_MONGODB_URI` (or the existing `MONGODB_URI` / `MONGO_URI` convention). The connection may point to the existing HSIT cluster, but this app explicitly selects `hsit_casino`. A replica set or sharded cluster with transaction support is mandatory. Startup verifies connectivity, creates collections/indexes and commits a test transaction before listening. The existing Render service is untouched.
 
 The private Sites publication contains the frontend only. It does not run the Node backend, expose original account operations or make live wallets available. Its status JSON explicitly reports `ready:false`.
 
@@ -34,7 +34,7 @@ The private Sites publication contains the frontend only. It does not run the No
 
 The test suite checks exact money parsing, transactional rollback, immutable history, idempotent bets, round ownership, self-exclusion, liability reserves, reproducible outcomes, complete slot outcome enumeration, Plinko and wheel expected returns, blackjack natural/push/double rules, hidden persisted shoes, signed callbacks, duplicate deposits and unbroadcast withdrawal refunds.
 
-These are local tests with artificial fixtures, not certification, a security audit, real payment tests, a production load test or a regulatory assessment. Blackjack RTP is strategy-dependent and has not been calculated or certified. Bingo is a five-number fixed-ticket variation and the lottery is instant fixed-prize, not a scheduled pooled draw. These variations need operator approval and lab review before commercial use.
+Tests start an actual temporary MongoDB replica set using mongodb-memory-server, including client restart, concurrent idempotent bets, double-spend prevention and duplicate funding rollback. These are tests with artificial fixtures, not certification, a security audit, real payment tests, a production load test or a regulatory assessment. Blackjack RTP is strategy-dependent and has not been calculated or certified. Bingo is a five-number fixed-ticket variation and the lottery is instant fixed-prize, not a scheduled pooled draw. These variations need operator approval and lab review before commercial use.
 
 ## Requirements still unresolved
 
@@ -43,7 +43,7 @@ These are local tests with artificial fixtures, not certification, a security au
 3. Implement the compliance provider's actual verified integration, player onboarding, live geolocation, age/identity screening, source-of-funds controls, jurisdiction rules, limit-setting policy and account restrictions. The current compliance URL fields are launch requirements, not a working integration.
 4. Obtain and verify operator authorization, game scope and target-market permissions. Use the current official AGLC or CGA requirements and independent counsel/lab review. This build makes no licensing claim. The references in the environment are operator-supplied configuration, not regulator verification.
 5. Obtain game/RNG mathematics certification and independent security testing. Add external tamper-evident audit export, certified release controls, a complaints/ADR workflow, backups, restore tests, alerting, an operator dashboard and tested incident procedures.
-6. Complete expired-blackjack recovery, withdrawal dispatch/reconciliation scheduling, client reconciliation after ambiguous requests, session renewal, production database migrations, durable throttling, high availability and realistic concurrency/load testing. SQLite currently implies a single instance with durable disk; it is not a horizontal-scaling architecture.
+6. Complete expired-blackjack recovery, withdrawal dispatch/reconciliation scheduling, client reconciliation after ambiguous requests, session renewal, production database migrations, durable throttling, high availability and realistic concurrency/load testing. MongoDB transactions currently acquire a shared ledger write lock to serialize application mutations across instances. This is intentionally conservative and requires throughput/load testing before scale-out. Database administrators can alter records outside the application; restricted database roles and external tamper-evident audit export remain required.
 7. Finish browser and mobile QA, end-to-end authentication, real deposit/wager/withdrawal tests in an approved environment, and production acceptance. Browser QA was unavailable in this execution environment.
 
 Do not set `LAUNCH_APPROVED=true` merely to bypass missing requirements. Required environment flags prevent accidental default activation; arbitrary values in those fields do not make the system production-ready.

@@ -4,6 +4,5 @@
 data
 *.sqlite*
 recovered-hsit
-test
 .sites-runtime
 node_modules

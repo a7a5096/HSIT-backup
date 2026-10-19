@@ -8,15 +8,13 @@ services:
     dockerfilePath: ./casino/Dockerfile
     dockerContext: ./casino
     numInstances: 1
-    autoDeployTrigger: off
+    autoDeployTrigger: "off"
     healthCheckPath: /healthz
-    disk:
-      name: hsit-backup-ledger
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
-      - key: DATABASE_PATH
-        value: /var/data/hsit.sqlite
+      - key: CASINO_MONGODB_URI
+        sync: false
+      - key: CASINO_MONGODB_DATABASE
+        value: hsit_casino
       - key: LAUNCH_APPROVED
         value: "false"
       - key: IDENTITY_BRIDGE_VERIFIED
