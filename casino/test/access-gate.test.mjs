@@ -4,12 +4,11 @@ import { makeStore } from './mongo-fixture.mjs';
 import { AccessGate } from '../backend/access-gate.mjs';
 import { FreshIdentity } from '../backend/fresh-identity.mjs';
 
-test('registration requires a one-time invite and skill test gates play state', async () => {
+test('public registration requires no invite and skill test gates play state', async () => {
   const store=await makeStore(), gate=new AccessGate(store), identity=new FreshIdentity(store,{}, {accessGate:gate});
-  await assert.rejects(identity.register({email:'a@example.invalid',username:'alpha',password:'correct-horse-battery-staple',inviteCode:'not-valid'}),{status:403});
-  const invite=await gate.createInvite({days:1});
-  const session=await identity.register({email:'a@example.invalid',username:'alpha',password:'correct-horse-battery-staple',inviteCode:invite.code});
-  await assert.rejects(identity.register({email:'b@example.invalid',username:'beta',password:'correct-horse-battery-staple',inviteCode:invite.code}),{status:403});
+  const session=await identity.register({email:'a@example.invalid',username:'alpha',password:'correct-horse-battery-staple'});
+  const another=await identity.register({email:'b@example.invalid',username:'beta',password:'correct-horse-battery-staple'});
+  assert.notEqual(session.profile.id, another.profile.id);
   const player=await store.one('players',{id:session.profile.id},{});
   assert.equal(player.skill_verified_at,0n);
   const challenge=await gate.createChallenge(session.profile.id);
