@@ -80,6 +80,7 @@ export class Engine {
     }, {});
     assert(p, 'Player verification required');
     assert(p.kyc === 'approved' && p.age_verified === 1n && p.aml === 'approved', 'KYC, age and AML approval required');
+    assert((p.skill_verified_at || 0n) > 0n, 'Skill-testing question must be completed before play');
     assert((this.env.ALLOWED_PLAYER_COUNTRIES || '').split(',').includes(p.jurisdiction), 'Player jurisdiction is not approved');
     assert(p.excluded_until < BigInt(Date.now()), 'Player is self-excluded');
     assert(p.session_expires > BigInt(Date.now()), 'Session time limit reached');
