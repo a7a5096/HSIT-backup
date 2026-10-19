@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths: ['casino/**', '.github/workflows/casino-mongodb.yml']
+  pull_request:
+    paths: ['casino/**', '.github/workflows/casino-mongodb.yml']
   workflow_dispatch:
 permissions:
   contents: read
