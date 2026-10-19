@@ -129,11 +129,9 @@ $('loginForm').appendChild(registerLink);
 registerLink.onclick=async()=>{
   const username=prompt('Choose a username (3–40 letters, numbers, _ or -)');
   if(username===null)return;
-  const inviteCode=prompt('Enter your invitation code');
-  if(inviteCode===null)return;
   registerLink.disabled=true;
   try{
-    await api('/api/session/register',{username,email:$('email').value,password:$('password').value,inviteCode});
+    await api('/api/session/register',{username,email:$('email').value,password:$('password').value});
     app.signedIn=true;$('login').textContent='Sign out';
     $('loginDialog').close();$('exclude').disabled=false;loadWallet();
     notify('New casino account created.');await ensureSkill();
