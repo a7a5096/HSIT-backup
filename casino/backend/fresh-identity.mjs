@@ -49,6 +49,7 @@ export class FreshIdentity {
         await this.store.insert('casino_users', {
           id, email, username, passwordHash, created: this.clock(), status: 'unverified'
         }, false);
+        await this.store.insert('play_tokens', {player:id, balance:100n, granted:100n, created:this.clock()}, false);
         await this.store.audit('account-created', id, 'public-registration-casino-account');
       });
     } catch (error) {
