@@ -19,7 +19,7 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: casino/package-lock.json
-      - run: npm ci --ignore-scripts
+      - run: npm install --ignore-scripts
         working-directory: casino
       - run: npm test
         working-directory: casino
