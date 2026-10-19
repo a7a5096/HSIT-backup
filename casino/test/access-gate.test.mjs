@@ -18,3 +18,14 @@ test('registration requires a one-time invite and skill test gates play state', 
   assert.deepEqual(await gate.answerChallenge(session.profile.id,{id:challenge.id,answer}),{verified:true});
   assert.ok((await store.one('players',{id:session.profile.id},{})).skill_verified_at>0n);
 });
+
+
+test('failed skill answers persist and enforce the per-question attempt limit',async()=>{
+  const store=await makeStore(),gate=new AccessGate(store);
+  await store.insert('players',{id:'casino:attempts'},false);
+  const q=await gate.createChallenge('casino:attempts');
+  for(let i=0;i<3;i++)await assert.rejects(gate.answerChallenge('casino:attempts',{id:q.id,answer:-1}),{status:400});
+  const row=await store.one('skill_challenges',{id:q.id},{});
+  assert.equal(row.attempts,3n);
+  await assert.rejects(gate.answerChallenge('casino:attempts',{id:q.id,answer:0}),{status:429});
+});
