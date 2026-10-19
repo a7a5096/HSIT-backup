@@ -1,8 +1,6 @@
 const need=(ok,msg)=>{if(!ok)throw Error(msg);};
-const USDT=(process.env.USDT_ETHEREUM_CONTRACT||'0xdac17f958d2ee523a2206206994597c13d831ec7').toLowerCase();
-
 export class Blockchair {
-  constructor(env=process.env){this.env=env;this.base='https://api.blockchair.com';}
+  constructor(env=process.env){this.env=env;this.base='https://api.blockchair.com';this.usdt=(env.USDT_ETHEREUM_CONTRACT||'0xdac17f958d2ee523a2206206994597c13d831ec7').toLowerCase();}
   url(path){
     const u=new URL(this.base+path);
     if(this.env.BLOCKCHAIR_API_KEY)u.searchParams.set('key',this.env.BLOCKCHAIR_API_KEY);
@@ -57,7 +55,7 @@ export class Blockchair {
         const transfers=row.layer_2?.erc_20||[];
         for(let i=0;i<transfers.length;i++){
           const t=transfers[i];
-          if(String(t.token_address||'').toLowerCase()!==USDT||String(t.recipient||'').toLowerCase()!==lower)continue;
+          if(String(t.token_address||'').toLowerCase()!==this.usdt||String(t.recipient||'').toLowerCase()!==lower)continue;
           if(Number(t.token_decimals)!==6)continue;
           const atomic=BigInt(t.value||0);
           if(atomic>0n)out.push({asset:'USDT',chain:'ethereum',address,txid:hash,output:'erc20:'+i,atomic,confirmations:conf,finalized:conf>=this.required('USDT')});
