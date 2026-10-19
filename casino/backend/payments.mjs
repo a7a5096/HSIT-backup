@@ -1,3 +1,5 @@
+import * as bitcoin from 'bitcoinjs-lib';
+import { getAddress } from 'ethers';
 import { randomUUID } from 'node:crypto';
 import { atomicAmount } from './store.mjs';
 
