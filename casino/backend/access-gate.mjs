@@ -38,17 +38,21 @@ export class AccessGate {
 
   async answerChallenge(player,input) {
     if (typeof input?.id!=='string' || typeof input?.answer!=='number' || !Number.isSafeInteger(input.answer)) throw fail(400,'Invalid skill-testing answer');
-    return this.store.transaction(async()=>{
+    const result=await this.store.transaction(async()=>{
       const row=await this.store.one('skill_challenges',{id:input.id,player},{});
       const now=BigInt(this.clock());
       if (!row || row.completed_at>0n || row.expires<=now) throw fail(400,'Skill-testing question expired');
       if (row.attempts>=3n) throw fail(429,'Skill-testing attempt limit reached');
       await this.store.update('skill_challenges',{id:row.id},{$inc:{attempts:1n}});
-      if (BigInt(input.answer)!==row.answer) throw fail(400,'Incorrect skill-testing answer');
-      await this.store.update('skill_challenges',{id:row.id},{$set:{completed_at:this.clock()}});
-      await this.store.update('players',{id:player},{$set:{skill_verified_at:this.clock()}});
-      await this.store.audit('skill-question-passed',player,row.id);
-      return {verified:true};
+      const correct=BigInt(input.answer)===row.answer;
+      if(correct){
+        await this.store.update('skill_challenges',{id:row.id},{$set:{completed_at:this.clock()}});
+        await this.store.update('players',{id:player},{$set:{skill_verified_at:this.clock()}});
+        await this.store.audit('skill-question-passed',player,row.id);
+      }
+      return {correct};
     });
+    if(!result.correct)throw fail(400,'Incorrect skill-testing answer');
+    return {verified:true};
   }
 }
