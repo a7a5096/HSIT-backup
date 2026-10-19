@@ -44,3 +44,9 @@ coverage/
 # Temporary files
 tmp/
 temp/
+
+# Isolated casino runtime data and secrets
+casino/node_modules/
+casino/data/
+casino/.env
+casino/*.sqlite*

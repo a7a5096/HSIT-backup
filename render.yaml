@@ -1,27 +1,55 @@
+# Deployment proposal only. No original HSIT service is referenced or replaced.
 services:
   - type: web
-    name: hsit-app
-    env: node
-    buildCommand: npm install
-    startCommand: npm start
+    name: HSIT-backup
+    runtime: docker
+    plan: starter
+    region: oregon
+    dockerfilePath: ./casino/Dockerfile
+    dockerContext: ./casino
+    numInstances: 1
+    autoDeployTrigger: off
+    healthCheckPath: /healthz
+    disk:
+      name: hsit-backup-ledger
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
-      - key: NODE_ENV
-        value: production
-      - key: PORT
-        value: 5001
-      - key: MONGODB_URI
+      - key: DATABASE_PATH
+        value: /var/data/hsit.sqlite
+      - key: LAUNCH_APPROVED
+        value: "false"
+      - key: IDENTITY_BRIDGE_VERIFIED
+        value: "false"
+      - key: CASINO_IDENTITY_MONGODB_URI
         sync: false
-      - key: JWT_SECRET
+      - key: PUBLIC_ORIGIN
         sync: false
-      - key: TWILIO_ACCOUNT_SID
+      - key: LICENSE_JURISDICTION
+        value: CGA
+      - key: LICENSE_ID
         sync: false
-      - key: TWILIO_AUTH_TOKEN
+      - key: GAME_CERTIFICATION_REFERENCE
         sync: false
-      - key: EMAIL_SERVICE
+      - key: SECURITY_AUDIT_REFERENCE
         sync: false
-      - key: EMAIL_USER
+      - key: IDENTITY_BRIDGE_AUDIT_REFERENCE
         sync: false
-      - key: EMAIL_PASS
+      - key: WALLET_RECONCILIATION_REFERENCE
         sync: false
-    healthCheckPath: /
-    autoDeploy: true 
+      - key: ALLOWED_PLAYER_COUNTRIES
+        sync: false
+      - key: SEED_ENCRYPTION_KEY
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
+      - key: OPERATIONS_TOKEN
+        sync: false
+      - key: WALLET_PROVIDER_URL
+        sync: false
+      - key: WALLET_PROVIDER_KEY
+        sync: false
+      - key: COMPLIANCE_PROVIDER_URL
+        sync: false
+      - key: COMPLIANCE_PROVIDER_KEY
+        sync: false
