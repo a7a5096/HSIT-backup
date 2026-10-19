@@ -73,21 +73,21 @@ export class Blockchair {
     if(withdrawal.asset==='BTC'){
       const j=await this.get('/bitcoin/dashboards/transaction/'+encodeURIComponent(hash));
       const row=j.data?.[hash], tx=row?.transaction;
-      if(!tx)return {finalized:false,valid:false,confirmations:0};
+      if(!tx)return {found:false,finalized:false,valid:false,confirmations:0};
       const total=(row.outputs||[]).filter(o=>String(o.recipient||'').toLowerCase()===dest).reduce((n,o)=>n+BigInt(o.value||0),0n);
       const confirmations=this.confirmations(j.context,tx.block_id);
-      return {valid:total>=amount,confirmations,finalized:total>=amount&&confirmations>=this.required('BTC')};
+      return {found:true,valid:total>=amount,confirmations,finalized:total>=amount&&confirmations>=this.required('BTC')};
     }
     const {j,row}=await this.ethereumTransaction(hash);
     const tx=row?.transaction;
-    if(!tx)return {finalized:false,valid:false,confirmations:0};
+    if(!tx)return {found:false,finalized:false,valid:false,confirmations:0};
     const confirmations=this.confirmations(j.context,tx.block_id,withdrawal.asset==='USDT');
     if(withdrawal.asset==='ETH'){
       const valid=tx.failed===false&&String(tx.recipient||'').toLowerCase()===dest&&BigInt(tx.value||0)>=amount;
-      return {valid,confirmations,finalized:valid&&confirmations>=this.required('ETH')};
+      return {found:true,valid,confirmations,finalized:valid&&confirmations>=this.required('ETH')};
     }
     const total=(row.layer_2?.erc_20||[]).filter(t=>String(t.token_address||'').toLowerCase()===USDT&&String(t.recipient||'').toLowerCase()===dest&&Number(t.token_decimals)===6).reduce((n,t)=>n+BigInt(t.value||0),0n);
     const valid=tx.failed===false&&total>=amount;
-    return {valid,confirmations,finalized:valid&&confirmations>=this.required('USDT')};
+    return {found:true,valid,confirmations,finalized:valid&&confirmations>=this.required('USDT')};
   }
 }
