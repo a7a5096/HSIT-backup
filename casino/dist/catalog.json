@@ -1,0 +1,83 @@
+{
+  "catalog": [
+    {
+      "id": "bingo",
+      "name": "Bingo",
+      "category": "Numbers",
+      "rtp": "95% before rounding",
+      "rule": "Pick 5 different numbers from 1–40. Twenty numbers are drawn. All 5 must match. Gross return is 95% of fair odds."
+    },
+    {
+      "id": "plinko",
+      "name": "Plinko",
+      "category": "Originals",
+      "rtp": "97% before rounding",
+      "rule": "12 independent left/right steps. All 13 binomial-weighted multipliers are displayed. No physics affects results."
+    },
+    {
+      "id": "dice",
+      "name": "Dice",
+      "category": "Originals",
+      "rtp": "99% before rounding",
+      "rule": "Roll from 0.00 to 99.99. Win below the selected whole-percent threshold (1–98). Gross multiplier: 99 / threshold."
+    },
+    {
+      "id": "roulette",
+      "name": "Roulette",
+      "category": "Tables",
+      "rtp": "97.297% before rounding",
+      "rule": "European single-zero wheel. Straight number pays 36× gross; red, black, odd or even pays 2×. Zero loses all outside bets."
+    },
+    {
+      "id": "blackjack",
+      "name": "Blackjack",
+      "category": "Tables",
+      "rtp": "Not certified; strategy dependent",
+      "rule": "Six decks, freshly shuffled each round. Dealer stands on all 17s. Natural pays 3:2 profit. Hit, stand or double first two cards. No split, surrender or insurance. Dealer checks blackjack before player action."
+    },
+    {
+      "id": "slot3",
+      "name": "Three Wheel Slot",
+      "category": "Slots",
+      "rtp": "97.222% before rounding",
+      "rule": "6 equally likely symbols per wheel. Three identical symbols pay 32× gross; exactly one pair pays 0.2× gross; otherwise zero."
+    },
+    {
+      "id": "slot5",
+      "name": "Five Reel Slot",
+      "category": "Slots",
+      "rtp": "97.222% before rounding",
+      "rule": "One payline; 6 equally likely symbols per reel. Consecutive matching symbols from the left: 3 pay 20×, 4 pay 80×, 5 pay 260× gross. Longest combination only."
+    },
+    {
+      "id": "wheel",
+      "name": "Wheel of Fortune",
+      "category": "Originals",
+      "rtp": "96.875% before rounding",
+      "rule": "32 equally likely segments: sixteen 0×, eight 1×, four 2×, two 3×, one 4× and one 5× gross."
+    },
+    {
+      "id": "lottery",
+      "name": "Lottery",
+      "category": "Numbers",
+      "rtp": "95% before rounding",
+      "rule": "Instant fixed-prize lottery. Pick 3 different numbers from 1–20. Three numbers are drawn without replacement. All 3 must match, in any order. Gross return: 1083×. This is not a scheduled pooled jackpot."
+    }
+  ],
+  "plinko": [
+    1000,
+    120,
+    30,
+    12,
+    6,
+    3,
+    2,
+    3,
+    6,
+    12,
+    30,
+    120,
+    1000
+  ],
+  "plinkoDenom": 2666000
+}

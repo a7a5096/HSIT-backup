@@ -50,3 +50,7 @@ casino/node_modules/
 casino/data/
 casino/.env
 casino/*.sqlite*
+# These are deployable source assets and a pinned dependency lock, not transient outputs.
+!casino/dist/
+!casino/dist/**
+!casino/package-lock.json
