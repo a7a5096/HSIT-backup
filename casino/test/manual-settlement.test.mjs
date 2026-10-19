@@ -31,7 +31,7 @@ test('unbroadcast withdrawal can be cancelled and refunded',async()=>{
   await store.insert('fundings',{id:randomUUID(),account:account.id,amount:100000n,chain:'bitcoin',txid:'4'.repeat(64),output:'address:test',created:Date.now()},false);
   const engine={store,env:{},ready(){},async idempotent(_p,_k,_x,fn){return fn();}};
   const payments=new Payments(engine,{},null);
-  const w=await payments.requestWithdrawal(player,'abcdefghijklmnop',{asset:'BTC',amount:'0.0005',destination:'bc1q3w9z7utw9d8zx0l7mxfz2q5gvlq7ug2d5k5c6g'});
+  const w=await payments.requestWithdrawal(player,'abcdefghijklmnop',{asset:'BTC',amount:'0.0005',destination:'1BoatSLRHtKNngkdXEeobR76b53LETtpyT'});
   await payments.cancelWithdrawal(w.id);
   assert.equal((await store.one('accounts',{id:account.id},{})).balance,100000n);
 });
