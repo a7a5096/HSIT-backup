@@ -18,7 +18,7 @@ test('API starts closed, refuses unsigned callbacks and cross-origin writes',asy
     assert.equal((await fetch(base+'/healthz')).status,200);
     assert.equal((await fetch(base+'/api/rounds/bet',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://evil.invalid','x-hsit-request':'1'},body:'{}'})).status,403);
     assert.equal((await fetch(base+'/api/provider/deposit',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,503);
-    assert.equal((await fetch(base+'/api/session/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://casino.invalid','x-hsit-request':'1'},body:'{"email":"x@example.invalid","password":"unused-test-value"}'})).status,503);
+    assert.equal((await fetch(base+'/api/session/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://casino.invalid','x-hsit-request':'1'},body:'{"email":"x@example.invalid","password":"unused-test-value"}'})).status,401);
     const index=await fetch(base+'/');assert.equal(index.status,200);assert.match(index.headers.get('content-security-policy'),/script-src 'self'/);
     assert.equal((await fetch(base+'/api/account')).status,401);
   }finally{

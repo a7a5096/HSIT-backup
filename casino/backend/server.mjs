@@ -5,14 +5,14 @@ import { timingSafeEqual } from 'node:crypto';
 import { Store, json } from './store.mjs';
 import { Engine, releaseReadiness } from './engine.mjs';
 import { Payments, verifyWebhook } from './payments.mjs';
-import { Identity } from './identity.mjs';
+import { FreshIdentity } from './fresh-identity.mjs';
 import { CATALOG, publicBlackjack } from './games.mjs';
 const root = resolve(import.meta.dirname, '../dist');
 let store;
 try { store = await Store.open(); } catch(error) { console.error('MongoDB startup failed ('+(error.code||error.name)+'). Check database access and replica-set configuration.'); process.exit(1); }
 const engine = new Engine(store, process.env),
   payments = new Payments(engine);
-const identity = new Identity(store, process.env);
+const identity = new FreshIdentity(store, process.env);
 const publicOrigin = process.env.PUBLIC_ORIGIN;
 const bad = (status, message) => Object.assign(Error(message), {
   status
@@ -70,7 +70,7 @@ async function handle(request, response) {
       ...releaseReadiness(process.env),
       catalog: CATALOG,
       mode: 'real-money',
-      authentication: 'read-only-mongo-identity',
+      authentication: 'isolated-mongo-casino-accounts',
       identityConfigured: identity.configured()
     });
     if (!path.startsWith('/api/')) {
@@ -103,6 +103,11 @@ async function handle(request, response) {
       if (!String(request.headers['content-type']).startsWith('application/json')) throw bad(415, 'JSON required');
       raw = await body(request);
       input = JSON.parse(raw);
+    }
+    if (path === '/api/session/register' && modifying) {
+      const session = await identity.register(input);
+      response.setHeader('Set-Cookie', session.cookie);
+      return reply(response, 201, {success:true, user:session.profile, expires:session.expires});
     }
     if (path === '/api/session/login' && modifying) {
       const session = await identity.login(input);
