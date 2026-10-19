@@ -203,6 +203,7 @@ async function handle(request, response) {
         } : null;
         return reply(response, 200, {
           balances: await engine.balances(user),
+          playTokens: String((await store.one('play_tokens',{player:user},{}))?.balance ?? 0n),
           active,
           limits: await store.find("limits", {
             "player": user
