@@ -40,6 +40,7 @@ export class Payments {
       "id": player
     }, {});
     need(p?.kyc === 'approved' && p?.aml === 'approved' && p?.age_verified === 1n, 'Verification required before deposits');
+    need((p?.skill_verified_at || 0n) > 0n, 'Skill-testing question must be completed before deposits');
     need(p.excluded_until < BigInt(Date.now()), 'Self-excluded players cannot deposit');
     const old = await this.store.one("addresses", {
       "player": player,
