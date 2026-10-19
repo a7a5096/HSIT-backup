@@ -1,9 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const app={catalog:[],ready:false,game:null,asset:'USDT',picks:[],active:null,signedIn:false,identityConfigured:false,busy:false};
+const app={catalog:[],ready:false,game:null,asset:'PLAY',picks:[],active:null,signedIn:false,identityConfigured:false,busy:false};
 const symbols=['♠','♥','♦','♣','★','7'];
 const fmt=(amount,decimals)=>{const n=BigInt(amount||0),scale=10n**BigInt(decimals);return (n/scale).toString()+'.'+(n%scale).toString().padStart(decimals,'0').replace(/0+$/,'').padEnd(2,'0');};
-const decimals={BTC:8,ETH:18,USDT:6};
+const decimals={PLAY:0,BTC:8,ETH:18,USDT:6};
 const escape=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svg=content=>'<svg viewBox="0 0 320 180" aria-hidden="true">'+content+'</svg>';
 const text=(x,y,value,size=30,color='#e6e6c9')=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-family="Georgia,serif" font-size="'+size+'">'+value+'</text>';
@@ -64,7 +64,7 @@ function selectedOptions(){
 }
 function renderResult(result){
   if(result.status==='active'){
-    app.active={id:result.id,step:result.step};$('bet').hidden=true;for(const id of ['hit','stand','double'])$(id).hidden=false;
+    app.active={id:result.id,step:result.step,asset:result.asset};$('bet').hidden=true;for(const id of ['hit','stand','double'])$(id).hidden=false;
     const cards=c=>c===null?'?':['A','2','3','4','5','6','7','8','9','10','J','Q','K'][c%13]+['♠','♥','♦','♣'][Math.floor(c/13)];
     $('gameStage').innerHTML='<div class="game-result"><p>Dealer</p><div class="cards">'+result.result.dealer.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div><p>Your hand · '+result.result.playerValue+'</p><div class="cards">'+result.result.player.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div></div>';
     $('double').disabled=result.result.player.length!==2;$('gameMessage').textContent='Choose your next action.';return;
@@ -74,26 +74,30 @@ function renderResult(result){
   $('gameMessage').textContent='Round settled. Stake: '+fmt(result.stake,decimals[result.asset])+' '+result.asset+'.';$('proof').textContent=JSON.stringify(result.proof,null,2);
 }
 async function wager(){
-  if(!app.ready||app.busy)return;if(!app.signedIn){notify('Sign in before wagering.');return;}
+  if((!app.ready&&app.asset!=='PLAY')||app.busy)return;if(!app.signedIn){notify('Sign in before wagering.');return;}
   const o=selectedOptions();if(['bingo','lottery'].includes(app.game.id)&&app.picks.length!==(app.game.id==='bingo'?5:3)){notify('Select the required number of numbers.');return;}
   app.busy=true;$('bet').disabled=true;
   try{
+    if(app.asset==='PLAY'){
+      const result=await api('/api/play/bet',{asset:'PLAY',amount:$('stake').value,game:app.game.id,options:o,clientSeed:$('clientSeed').value},crypto.randomUUID());
+      renderResult(result);await loadWallet();return;
+    }
     const prepared=await api('/api/rounds/prepare',{clientSeed:$('clientSeed').value},crypto.randomUUID());$('proof').textContent=JSON.stringify(prepared,null,2);
     // Retain this exact request + key for manual reconciliation on an ambiguous network failure.
     const input={roundId:prepared.id,asset:app.asset,amount:$('stake').value,game:app.game.id,options:o},key=crypto.randomUUID();
     sessionStorage.setItem('hsit-pending-bet',JSON.stringify({input,key}));
     const result=await api('/api/rounds/bet',input,key);sessionStorage.removeItem('hsit-pending-bet');renderResult(result);
   }catch(e){$('gameMessage').textContent=e.message+' Review activity before submitting another wager.';}
-  finally{app.busy=false;$('bet').disabled=!app.ready||!!sessionStorage.getItem('hsit-pending-bet');}
+  finally{app.busy=false;$('bet').disabled=(!app.ready&&app.asset!=='PLAY')||!!sessionStorage.getItem('hsit-pending-bet');}
 }
 async function blackjack(action){
   if(!app.active||app.busy)return;app.busy=true;['hit','stand','double'].forEach(id=>$(id).disabled=true);
-  try{renderResult(await api('/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID()));}catch(e){$('gameMessage').textContent=e.message;}finally{app.busy=false;['hit','stand','double'].forEach(id=>$(id).disabled=false);}
+  try{renderResult(await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID()));await loadWallet();}catch(e){$('gameMessage').textContent=e.message;}finally{app.busy=false;['hit','stand','double'].forEach(id=>$(id).disabled=false);}
 }
 async function loadWallet(){
-  const balances=[{asset:'USDT'},{asset:'ETH'},{asset:'BTC'}];
-  if(app.signedIn){try{const data=await api('/api/account');for(const b of data.balances)Object.assign(balances.find(x=>x.asset===b.asset),b);}catch(e){$('walletMessage').textContent=e.message;}}
-  $('balances').innerHTML=balances.map(b=>'<div class="wallet-asset"><h3>'+b.asset+'</h3><strong>'+(b.atomic===undefined?'—':escape(fmt(b.atomic,b.decimals)))+'</strong><p>'+({USDT:'Ethereum · ERC20',ETH:'Ethereum',BTC:'Bitcoin'})[b.asset]+'</p></div>').join('');
+  const balances=[{asset:'USDT'},{asset:'ETH'},{asset:'BTC'}];let playTokens=null;
+  if(app.signedIn){try{const data=await api('/api/account');for(const b of data.balances)Object.assign(balances.find(x=>x.asset===b.asset),b);playTokens=data.playTokens;}catch(e){$('walletMessage').textContent=e.message;}}
+  $('balances').innerHTML=(playTokens===null?'':'<div class="wallet-asset"><h3>PLAY tokens</h3><strong>'+escape(playTokens)+'</strong><p>Free · No cash value · Not withdrawable</p></div>')+balances.map(b=>'<div class="wallet-asset"><h3>'+b.asset+'</h3><strong>'+(b.atomic===undefined?'—':escape(fmt(b.atomic,b.decimals)))+'</strong><p>'+({USDT:'Ethereum · ERC20',ETH:'Ethereum',BTC:'Bitcoin'})[b.asset]+'</p></div>').join('');
   $('deposit').disabled=!app.ready||!app.signedIn;$('withdraw').disabled=!app.ready||!app.signedIn;
 }
 async function loadHistory(){
