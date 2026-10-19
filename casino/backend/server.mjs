@@ -136,14 +136,14 @@ async function handle(request, response) {
       admin(request);
       return reply(response, 200, await payments.dispatchWithdrawal(input.withdrawalId));
     }
-    const user = await identity.authenticate(request),
-      key = request.headers['idempotency-key'];
-    if (path === '/api/skill/challenge' && modifying) return reply(response, 200, await accessGate.createChallenge(user));
-    if (path === '/api/skill/answer' && modifying) return reply(response, 200, await accessGate.answerChallenge(user, input));
     if (path === '/api/operations/invites' && modifying) {
       admin(request);
       return reply(response, 201, await accessGate.createInvite({days: Number(input.days || 30)}));
     }
+    const user = await identity.authenticate(request),
+      key = request.headers['idempotency-key'];
+    if (path === '/api/skill/challenge' && modifying) return reply(response, 200, await accessGate.createChallenge(user));
+    if (path === '/api/skill/answer' && modifying) return reply(response, 200, await accessGate.answerChallenge(user, input));
     if (path === '/api/session' && request.method === 'GET') return reply(response, 200, {
       id: user
     });
