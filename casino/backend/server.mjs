@@ -4,7 +4,9 @@ import { resolve, extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { Store, json } from './store.mjs';
 import { Engine, releaseReadiness } from './engine.mjs';
-import { Payments, verifyWebhook } from './payments.mjs';
+import { Payments } from './payments.mjs';
+import { SelfCustody } from './self-custody.mjs';
+import { Blockchair } from './blockchair.mjs';
 import { FreshIdentity } from './fresh-identity.mjs';
 import { AccessGate } from './access-gate.mjs';
 import { CATALOG, publicBlackjack } from './games.mjs';
@@ -12,7 +14,9 @@ const root = resolve(import.meta.dirname, '../dist');
 let store;
 try { store = await Store.open(); } catch(error) { console.error('MongoDB startup failed ('+(error.code||error.name)+'). Check database access and replica-set configuration.'); process.exit(1); }
 const engine = new Engine(store, process.env),
-  payments = new Payments(engine),
+  custody = new SelfCustody(store, process.env),
+  blockchair = new Blockchair(process.env),
+  payments = new Payments(engine, custody, blockchair),
   accessGate = new AccessGate(store);
 const identity = new FreshIdentity(store, process.env, {accessGate});
 const publicOrigin = process.env.PUBLIC_ORIGIN;
@@ -96,7 +100,7 @@ async function handle(request, response) {
       return;
     }
     const modifying = request.method === 'POST';
-    if (modifying && !path.startsWith('/api/provider/') && !path.startsWith('/api/operations/')) {
+    if (modifying && !path.startsWith('/api/operations/')) {
       if (!publicOrigin || request.headers.origin !== publicOrigin || request.headers['x-hsit-request'] !== '1') throw bad(403, 'Same-origin request required');
     }
     let raw = '',
@@ -126,15 +130,44 @@ async function handle(request, response) {
         success: true
       });
     }
-    if (path.startsWith('/api/provider/') && modifying) {
-      verifyWebhook(raw, request.headers['x-provider-timestamp'], request.headers['x-provider-signature'], process.env.WEBHOOK_SECRET);
-      if (path === '/api/provider/deposit') return reply(response, 200, await payments.depositEvent(input));
-      if (path === '/api/provider/withdrawal') return reply(response, 200, await payments.withdrawalEvent(input));
-      throw bad(404, 'Provider endpoint not found');
-    }
-    if (path === '/api/operations/dispatch' && modifying) {
+    if (path === '/api/operations/withdrawals' && request.method === 'GET') {
       admin(request);
-      return reply(response, 200, await payments.dispatchWithdrawal(input.withdrawalId));
+      return reply(response, 200, await payments.queuedWithdrawals());
+    }
+    if (path === '/api/operations/scan' && modifying) {
+      admin(request);
+      return reply(response, 200, await payments.scan());
+    }
+    if (path === '/api/operations/withdrawal/broadcast' && modifying) {
+      admin(request);
+      return reply(response, 200, await payments.markBroadcast(input.withdrawalId, input.txid));
+    }
+    if (path === '/api/operations/withdrawal/cancel' && modifying) {
+      admin(request);
+      return reply(response, 200, await payments.cancelWithdrawal(input.withdrawalId));
+    }
+    if (path === '/api/operations/wallet-key' && modifying) {
+      admin(request);
+      if (process.env.ALLOW_KEY_EXPORT !== 'true') throw bad(403, 'Wallet key export is disabled');
+      return reply(response, 200, await custody.exportKey(input.addressId));
+    }
+    if (path === '/api/operations/player/verify' && modifying) {
+      admin(request);
+      const player=String(input.player||''), jurisdiction=String(input.jurisdiction||'').toUpperCase();
+      if (!player.startsWith('casino:') || !/^[A-Z]{2}$/.test(jurisdiction) || typeof input.evidenceReference!=='string' || input.evidenceReference.length<8) throw bad(400,'Valid player verification evidence is required');
+      if (!(process.env.ALLOWED_PLAYER_COUNTRIES||'').split(',').map(x=>x.trim().toUpperCase()).includes(jurisdiction)) throw bad(400,'Jurisdiction is not enabled');
+      await store.insert('players',{id:player},true);
+      await store.update('players',{id:player},{$set:{kyc:'approved',aml:'approved',age_verified:1n,jurisdiction,session_expires:Date.now()+Number(input.sessionMinutes||60)*60000,verification_reference:input.evidenceReference}});
+      const supplied=input.limits||{};
+      for (const asset of ['BTC','ETH','USDT']) {
+        const x=supplied[asset]; if(!x) continue;
+        const parse=v=>BigInt(String(v));
+        const row={player,asset,daily_loss_limit:parse(x.dailyLoss),daily_wager_limit:parse(x.dailyWager),maximum_stake:parse(x.maximumStake)};
+        await store.insert('limits',row,true);
+        await store.update('limits',{player,asset},{$set:row});
+      }
+      await store.audit('player-manually-verified','operator',player+':'+input.evidenceReference);
+      return reply(response,200,{verified:true,player,jurisdiction});
     }
     if (path === '/api/operations/invites' && modifying) {
       admin(request);
@@ -228,11 +261,22 @@ async function handle(request, response) {
     });
   }
 }
+let scanRunning=false;
+async function scheduledScan(){
+  if(scanRunning)return;scanRunning=true;
+  try{await payments.scan();}catch(error){console.error('Blockchain scan failed code='+(error.code||error.name||'Error'));}finally{scanRunning=false;}
+}
 const server = createServer(handle);
 server.requestTimeout = 30000;
 server.headersTimeout = 15000;
 server.keepAliveTimeout = 5000;
-server.listen(Number(process.env.PORT || 10000), '0.0.0.0', () => console.log('HSIT-backup listening port=' + server.address().port + '; wagering ' + (releaseReadiness(process.env).ready ? 'configured' : 'closed')));
+server.listen(Number(process.env.PORT || 10000), '0.0.0.0', () => {
+  console.log('HSIT-backup listening port=' + server.address().port + '; wagering ' + (releaseReadiness(process.env).ready ? 'configured' : 'closed'));
+  if(process.env.BLOCKCHAIN_SCAN_ENABLED!=='false'){
+    const interval=Math.max(30000,Math.min(600000,Number(process.env.BLOCKCHAIN_SCAN_INTERVAL_MS||60000)));
+    setTimeout(scheduledScan,5000).unref();setInterval(scheduledScan,interval).unref();
+  }
+});
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.close(async () => {
   await identity.close();
   await store.close();
