@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libcurl4 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --include=dev --ignore-scripts
+RUN npm install --include=dev --ignore-scripts
 COPY backend ./backend
 COPY test ./test
 COPY dist ./dist

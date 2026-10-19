@@ -3,27 +3,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, atomicAmount } from '../backend/store.mjs';
 import { Engine, releaseReadiness } from '../backend/engine.mjs';
-import { Payments, verifyWebhook } from '../backend/payments.mjs';
+import { Payments } from '../backend/payments.mjs';
 import { rng, seedHash, resolveInstant, maxReturn, CATALOG, publicBlackjack, blackjackPayout, actBlackjack, handValue, WHEEL, PLINKO, PLINKO_DENOM } from '../backend/games.mjs';
-import { createHmac } from 'node:crypto';
 async function fixture() {
   const store = await makeStore();
-  const env = Object.fromEntries(['LICENSE_ID', 'GAME_CERTIFICATION_REFERENCE', 'SECURITY_AUDIT_REFERENCE', 'WALLET_PROVIDER_KEY', 'COMPLIANCE_PROVIDER_KEY', 'WEBHOOK_SECRET', 'IDENTITY_BRIDGE_AUDIT_REFERENCE', 'WALLET_RECONCILIATION_REFERENCE'].map(k => [k, 'test-fixture-reference-not-production']));
+  const env = Object.fromEntries(['LICENSE_ID','GAME_CERTIFICATION_REFERENCE','SECURITY_AUDIT_REFERENCE','MANUAL_VERIFICATION_POLICY_REFERENCE','WALLET_RECONCILIATION_REFERENCE'].map(k => [k, 'test-fixture-reference-not-production']));
   Object.assign(env, {
-    LAUNCH_APPROVED: 'true',
-    IDENTITY_BRIDGE_VERIFIED: 'true',
-    CASINO_IDENTITY_MONGODB_URI: 'mongodb://test.invalid/fixture',
-    LICENSE_JURISDICTION: 'CGA',
-    ALLOWED_PLAYER_COUNTRIES: 'XX',
-    WALLET_PROVIDER_URL: 'https://wallet.invalid',
-    COMPLIANCE_PROVIDER_URL: 'https://kyc.invalid',
-    SEED_ENCRYPTION_KEY: 'ab'.repeat(32)
+    LAUNCH_APPROVED:'true',
+    SETTLEMENT_MODE:'blockchair-manual',
+    LICENSE_JURISDICTION:'CGA',
+    ALLOWED_PLAYER_COUNTRIES:'XX',
+    PUBLIC_ORIGIN:'https://casino.invalid',
+    OPERATIONS_TOKEN:'x'.repeat(40),
+    SEED_ENCRYPTION_KEY:'ab'.repeat(32),
+    WALLET_KEY_ENCRYPTION_KEY:'cd'.repeat(32)
   });
   const engine = new Engine(store, env);
   await store.insert("players", {
     "id": 'alice',
     "kyc": 'approved',
     "age_verified": 1,
+    "skill_verified_at": Date.now(),
     "jurisdiction": 'XX',
     "aml": 'approved',
     "excluded_until": 0,
@@ -290,81 +290,6 @@ test('blackjack uses persisted versioning and encrypted unrevealed shoe', async 
     action: 'stand'
   }));
 });
-test('signed provider events reject tampering and stale delivery', () => {
-  const raw = '{"event":"test"}',
-    ts = String(Date.now()),
-    secret = 'x'.repeat(40),
-    sig = createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');
-  verifyWebhook(raw, ts, sig, secret);
-  assert.throws(() => verifyWebhook(raw + 'x', ts, sig, secret));
-  assert.throws(() => verifyWebhook(raw, ts, sig, secret, Date.now() + 400000));
-});
-test('duplicate deposit credits once; withdrawal rejection releases only confirmed unbroadcast funds', async () => {
-  const {
-      engine,
-      store
-    } = await fixture(),
-    payments = new Payments(engine);
-  await store.insert("addresses", {
-    "id": 'addr-1',
-    "player": 'alice',
-    "asset": 'USDT',
-    "address": '0x' + 'a'.repeat(40),
-    "chain": 'ethereum'
-  }, false);
-  const event = {
-    addressId: 'addr-1',
-    asset: 'USDT',
-    chain: 'ethereum',
-    address: '0x' + 'a'.repeat(40),
-    amount: '1',
-    txid: 'b'.repeat(64),
-    output: '0',
-    finalized: true,
-    screening: 'approved'
-  };
-  const before = (await store.account('alice', 'USDT')).balance;
-  await payments.depositEvent(event);
-  await payments.depositEvent(event);
-  assert.equal((await store.account('alice', 'USDT')).balance, before + 1000000n);
-  await assert.rejects(async () => await payments.depositEvent({
-    ...event,
-    amount: '2'
-  }));
-  const w = await payments.requestWithdrawal('alice', 'withdraw-key-00001', {
-    asset: 'USDT',
-    amount: '1',
-    destination: '0x' + 'c'.repeat(40)
-  });
-  await store.update("withdrawals", {
-    "id": w.id
-  }, {
-    "$set": {
-      "provider_reference": "p-1",
-      "status": "submitted"
-    }
-  });
-  await assert.rejects(async () => await payments.withdrawalEvent({
-    reference: w.id,
-    providerReference: 'p-1',
-    status: 'rejected'
-  }));
-  await payments.withdrawalEvent({
-    reference: w.id,
-    providerReference: 'p-1',
-    status: 'rejected',
-    neverBroadcast: true
-  });
-  assert.equal((await store.account('alice', 'USDT')).balance, before + 1000000n);
-  await payments.withdrawalEvent({
-    reference: w.id,
-    providerReference: 'p-1',
-    status: 'rejected',
-    neverBroadcast: true
-  });
-  assert.equal((await store.account('alice', 'USDT')).balance, before + 1000000n);
-});
-
 test('concurrent identical bets commit once across independent MongoDB clients',async()=>{
  const {engine,store,env}=await fixture();
  const {mongoUri}=await import('./mongo-fixture.mjs');

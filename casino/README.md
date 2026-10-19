@@ -1,64 +1,139 @@
 # HSIT-backup
 
-This is a separate casino development build, not a certified or production-ready gambling service. No real-money operation has been enabled. The original HSIT services and accounts have not been modified.
+HSIT-backup is an isolated casino service built separately from the original HSIT production application. Legacy HSIT users, balances, wallet addresses and private keys are not imported or reused.
 
-## What is implemented
+## Implemented
 
-- Nine server-side game engines: fixed-ticket bingo, 12-row Plinko, dice, European roulette, six-deck blackjack, three-wheel slot, five-reel slot, a 32-segment wheel, and an instant fixed-prize lottery.
-- Responsive casino lobby, game rules and controls, wallet and account screens.
-- Integer amounts in BTC satoshis, ETH wei and USDT atomic units. UBT is not accepted as a blockchain asset because its redemption and backing were not verified.
-- MongoDB replica-set storage, multi-document transactions with majority writes, application-enforced append-only ledger history, stake and house-liability escrow, encrypted unrevealed server seeds, commit/reveal verification, per-currency limits, risk reservations and self-exclusion.
-- Persisted idempotent bet and withdrawal requests, versioned blackjack actions, signed callback validation, duplicate deposit prevention, and reserved withdrawals that are not refunded after an ambiguous provider timeout.
-- A generic wallet-provider integration contract. No actual provider has been selected or connected. No blockchain payout was tested.
-- Read-only HSIT account authentication using the source-confirmed MongoDB `users` collection and bcrypt password hashes. Sessions use separate opaque server-side tokens, stored as SHA-256 digests and transported only in Secure, HttpOnly, SameSite cookies. The original `/api/auth` endpoint is not called because its GET and login handlers process bot payouts and mutate the original database. The new integration requires a new MongoDB credential with read-only access to users; it remains closed until configured and accepted.
+- Nine server-side games: fixed-ticket bingo, Plinko, dice, European roulette, blackjack, three-wheel slot, five-reel slot, wheel, and instant lottery.
+- Exact integer accounting in BTC satoshis, ETH wei and USDT atomic units.
+- MongoDB transactional ledger in the isolated `hsit_casino` database, including balances, wagers, escrow, liabilities, deposits, withdrawals, idempotency records and immutable audit history.
+- Fresh casino-only accounts with bcrypt password hashing and opaque Secure/HttpOnly/SameSite sessions.
+- One-time invitation codes stored only as SHA-256 hashes.
+- Expiring server-generated skill-testing questions with persistent attempt limits. Successful completion is required before deposits or wagering.
+- Fresh casino-only BTC and Ethereum keypairs. ETH and Ethereum-mainnet USDT use the same newly generated EVM address for a player.
+- AES-256-GCM encryption for wallet private keys using a deployment-only `WALLET_KEY_ENCRYPTION_KEY`.
+- Blockchair-based automatic monitoring of BTC, ETH and Ethereum-mainnet USDT deposits. Credits require configured confirmations and are idempotent in MongoDB.
+- Manual withdrawals. Requested funds are immediately reserved. The operator signs and broadcasts externally using a non-custodial wallet, records the resulting transaction hash, and the application verifies destination, amount and finality through Blockchair before settling the ledger.
+- Self-exclusion, player-specific stake/loss/wager limits, jurisdiction state, age/KYC/AML state, and session-duration enforcement.
+- Admin-only operations protected by a strong bearer token.
+- Cryptographic server seeds with commit/reveal proofs and encrypted unrevealed game state.
 
-## Recovery
+See [SETTLEMENT.md](SETTLEMENT.md) for the deposit and withdrawal flow and [ACCOUNT-ISOLATION.md](ACCOUNT-ISOLATION.md) for the legacy-data boundary.
 
-`recovered-hsit/` contains 41 public frontend files recovered from the live site on 2026-10-14. `recovery-manifest.json` records the origin, sizes, SHA-256 hashes and failed links. This is not the original repository, Git history, a database backup, complete media archive, or recovered backend source. The public deposit UI provides ETH and USDT ERC20 choices; the public withdrawal UI provides BTC, ETH and USDT choices. Those choices do not establish custody, successful settlement, reserve backing or compliance.
+## Legacy HSIT
+
+The original `a7a5096/hsit-app` application and its Render services are not modified by this service. Existing HSIT accounts, balances and wallet material remain historical records only. They are not authentication sources and cannot become casino accounts implicitly.
+
+A verified encrypted export of the historical production database should be retained separately as an archive. Any legacy private keys should be treated as exposed historical secrets and must never be reused for new deposits.
 
 ## Run
 
-Use Node 24 or later. The identity integration uses pinned `mongodb` and `bcryptjs` versions matched to the original repository. Install locked dependencies first.
+Use Node 24 or later.
 
 ```sh
-npm ci --ignore-scripts
+npm install --ignore-scripts
+npm audit --omit=dev --audit-level=high
 npm test
 PUBLIC_ORIGIN=http://localhost:10000 CASINO_MONGODB_URI="<Atlas URI>" npm start
 ```
 
-The server binds to `0.0.0.0:$PORT` and serves both the frontend and API. It starts with real-money operations closed. For Render, the supplied Dockerfile runs MongoDB integration tests before starting. All persistent state is held in Atlas; no Render disk is required. Set `CASINO_MONGODB_URI` (or the existing `MONGODB_URI` / `MONGO_URI` convention). The connection may point to the existing HSIT cluster, but this app explicitly selects `hsit_casino`. A replica set or sharded cluster with transaction support is mandatory. Startup verifies connectivity, creates collections/indexes and commits a test transaction before listening. The existing Render service is untouched.
+The server binds to `0.0.0.0:$PORT`. Persistent data is stored in MongoDB Atlas; no Render disk is required. The application explicitly selects `hsit_casino` (or an `hsit_casino_*` test namespace) and refuses the original HSIT database name. MongoDB must support multi-document transactions.
 
-The private Sites publication contains the frontend only. It does not run the Node backend, expose original account operations or make live wallets available. Its status JSON explicitly reports `ready:false`.
+The supplied Render blueprint creates a separate `HSIT-backup` Docker service and does not reference or replace the existing HSIT frontend or backend.
 
-## Tests and their limits
+## Deposit settlement
 
-The test suite checks exact money parsing, transactional rollback, immutable history, idempotent bets, round ownership, self-exclusion, liability reserves, reproducible outcomes, complete slot outcome enumeration, Plinko and wheel expected returns, blackjack natural/push/double rules, hidden persisted shoes, signed callbacks, duplicate deposits and unbroadcast withdrawal refunds.
+Deposit addresses are freshly generated by HSIT-backup. Private keys are encrypted before storage. Blockchair is used as a blockchain data source, not as a custodian.
 
-Tests start an actual temporary MongoDB replica set using mongodb-memory-server, including client restart, concurrent idempotent bets, double-spend prevention and duplicate funding rollback. These are tests with artificial fixtures, not certification, a security audit, real payment tests, a production load test or a regulatory assessment. Blackjack RTP is strategy-dependent and has not been calculated or certified. Bingo is a five-number fixed-ticket variation and the lottery is instant fixed-prize, not a scheduled pooled draw. These variations need operator approval and lab review before commercial use.
+The scanner:
+1. reads only casino-issued addresses;
+2. retrieves candidate transactions from Blockchair;
+3. validates the expected asset, chain, recipient and configured USDT contract;
+4. waits for the configured confirmation threshold;
+5. records each economic transfer once using unique transaction/output identifiers; and
+6. credits the player's exact atomic-unit MongoDB balance transactionally.
 
-## Requirements still unresolved
+Defaults are 3 confirmations for BTC and 12 for Ethereum/USDT, configurable by environment.
 
-1. The original source and full Git history were retrieved on 2026-10-19. Complete a reviewed account-migration and opening-balance reconciliation; no balances, address pools or private keys are automatically imported. Rotate the credentials exposed in the conversation at the original providers. No exposed credentials have been added here.
-2. Select and implement a real wallet/custody provider or blockchain node infrastructure. Confirm supported networks and token contracts, address checksum handling, confirmation/finality policy, chain reorganization behavior, sanctions screening, fee funding, treasury and player-fund segregation, reconciliation and disaster recovery. This build's generic provider trusts authenticated provider finality assertions; it is not an independent chain verifier.
-3. Implement the compliance provider's actual verified integration, player onboarding, live geolocation, age/identity screening, source-of-funds controls, jurisdiction rules, limit-setting policy and account restrictions. The current compliance URL fields are launch requirements, not a working integration.
-4. Obtain and verify operator authorization, game scope and target-market permissions. Use the current official AGLC or CGA requirements and independent counsel/lab review. This build makes no licensing claim. The references in the environment are operator-supplied configuration, not regulator verification.
-5. Obtain game/RNG mathematics certification and independent security testing. Add external tamper-evident audit export, certified release controls, a complaints/ADR workflow, backups, restore tests, alerting, an operator dashboard and tested incident procedures.
-6. Complete expired-blackjack recovery, withdrawal dispatch/reconciliation scheduling, client reconciliation after ambiguous requests, session renewal, production database migrations, durable throttling, high availability and realistic concurrency/load testing. MongoDB transactions currently acquire a shared ledger write lock to serialize application mutations across instances. This is intentionally conservative and requires throughput/load testing before scale-out. Database administrators can alter records outside the application; restricted database roles and external tamper-evident audit export remain required.
-7. Finish browser and mobile QA, end-to-end authentication, real deposit/wager/withdrawal tests in an approved environment, and production acceptance. Browser QA was unavailable in this execution environment.
+## Manual withdrawals
 
-Do not set `LAUNCH_APPROVED=true` merely to bypass missing requirements. Required environment flags prevent accidental default activation; arbitrary values in those fields do not make the system production-ready.
+The application does not automatically sign or broadcast withdrawals.
 
-## Provider contract
+1. A verified player requests a withdrawal.
+2. The amount is atomically moved into a withdrawal reserve.
+3. An operator lists the queued request.
+4. The operator sends the requested asset from a non-custodial wallet.
+5. The operator records the broadcast transaction hash.
+6. Blockchair verifies the destination, value and confirmation count.
+7. The reserve is converted into an immutable outflow only after verified finality.
 
-Outbound HTTPS calls use a server-held bearer key and persistent `Idempotency-Key`:
+An unbroadcast queued withdrawal can be cancelled and refunded transactionally. A submitted withdrawal is never automatically refunded merely because verification is delayed. Missing or mismatched transaction hashes move to operator review so they can be corrected.
 
-- `POST /v1/deposit-addresses`: `{customerReference,asset}` -> `{id,address,asset,chain}`.
-- `POST /v1/withdrawals`: `{customerReference,asset,atomicAmount,destination,reference}` -> `{id}`. The provider must implement idempotency, validate full address checksums/networks, screen destinations and support finality/reconciliation.
+Key export is disabled by default and requires both `ALLOW_KEY_EXPORT=true` and operations authorization. Keeping export disabled and managing payout/sweep keys outside the public application is preferred.
 
-Inbound callbacks use `X-Provider-Timestamp` (Unix milliseconds) and `X-Provider-Signature` (HMAC-SHA256 of `timestamp + '.' + exactRawBody`). Freshness window is five minutes. Callbacks are subject to persistent economic-identity duplicate checks. Use dedicated production secrets and a documented retry protocol.
+## Operator endpoints
 
-- `POST /api/provider/deposit`: `{addressId,address,asset,chain,amount,txid,output,finalized:true,screening:'approved'}`. `output` must be the unique BTC output or EVM log/native transfer index, never a user-selected string.
-- `POST /api/provider/withdrawal`: `{reference,providerReference,status,finalized,txid}` or rejection with `neverBroadcast:true`. No automatic refund is permitted when broadcast status is uncertain.
-- `POST /api/operations/dispatch`: operations bearer token and `{withdrawalId}`. Dispatch is currently explicit rather than unattended.
+All `/api/operations/*` endpoints require `Authorization: Bearer <OPERATIONS_TOKEN>`.
 
-The provider contract is an implementation boundary, not a claim that an existing vendor implements these endpoints.
+- `POST /api/operations/invites`
+- `POST /api/operations/player/verify`
+- `GET /api/operations/wallets`
+- `POST /api/operations/wallet-key` — disabled unless explicitly enabled
+- `POST /api/operations/scan`
+- `GET /api/operations/withdrawals`
+- `POST /api/operations/withdrawal/broadcast`
+- `POST /api/operations/withdrawal/cancel`
+
+## Release controls
+
+Real-money deposit issuance and wagering are fail-closed. `releaseReadiness()` requires explicit production configuration, including:
+
+- operator/licence reference and supported jurisdiction;
+- game/RNG certification reference;
+- independent security-audit reference;
+- manual player-verification policy reference;
+- wallet reconciliation reference;
+- HTTPS public origin;
+- allowed player countries;
+- independent 256-bit game-seed and wallet-key encryption keys;
+- strong operations token;
+- `SETTLEMENT_MODE=blockchair-manual`; and
+- `LAUNCH_APPROVED=true`.
+
+These values are technical gates. Supplying strings does not itself prove regulatory authorization, game certification or an audit.
+
+## Tests
+
+The automated suite exercises a temporary MongoDB replica set and covers, among other things:
+
+- exact atomic money parsing;
+- transaction rollback and ledger conservation;
+- concurrent idempotency and double-spend prevention;
+- game reproducibility and payout bounds;
+- encrypted blackjack/game state;
+- account isolation;
+- invitation single-use;
+- persistent skill-test attempt limits;
+- fresh BTC/EVM wallet generation and encrypted private-key storage;
+- BTC/ETH/USDT Blockchair parsing and confirmation thresholds;
+- duplicate deposit protection;
+- manual withdrawal reserve, cancellation and verified settlement;
+- session persistence and expiry; and
+- API origin and operations authorization.
+
+CI also fails on high-severity production dependency advisories.
+
+## Remaining production acceptance
+
+Before enabling real-money wagering, complete the operational items that cannot be proven by repository tests alone:
+
+1. use a dedicated MongoDB database user restricted to `hsit_casino`; do not reuse the credential exposed in historical HSIT source;
+2. archive and verify the legacy production database independently;
+3. configure production secrets in Render rather than source control;
+4. independently verify the applicable operator authorization, game scope and target market;
+5. complete independent game/RNG and security review;
+6. document and test manual player verification, complaints, limits, exclusions, backups and incident handling;
+7. run small-value live BTC/ETH/USDT deposit and manual-withdrawal acceptance tests before increasing limits; and
+8. perform browser/mobile and realistic concurrency testing.
+
+Do not set `LAUNCH_APPROVED=true` merely to bypass an incomplete production check.
