@@ -6,26 +6,23 @@ const assert = (condition, message) => {
 };
 const hash = data => createHash('sha256').update(data).digest('hex');
 export function releaseReadiness(env) {
-  const required = ['LICENSE_ID', 'LICENSE_JURISDICTION', 'GAME_CERTIFICATION_REFERENCE', 'SECURITY_AUDIT_REFERENCE', 'WALLET_PROVIDER_URL', 'WALLET_PROVIDER_KEY', 'COMPLIANCE_PROVIDER_URL', 'COMPLIANCE_PROVIDER_KEY', 'SEED_ENCRYPTION_KEY', 'WEBHOOK_SECRET', 'ALLOWED_PLAYER_COUNTRIES', 'IDENTITY_BRIDGE_AUDIT_REFERENCE', 'WALLET_RECONCILIATION_REFERENCE', 'CASINO_IDENTITY_MONGODB_URI'];
+  const required = [
+    'LICENSE_ID','LICENSE_JURISDICTION','GAME_CERTIFICATION_REFERENCE','SECURITY_AUDIT_REFERENCE',
+    'SEED_ENCRYPTION_KEY','WALLET_KEY_ENCRYPTION_KEY','OPERATIONS_TOKEN','PUBLIC_ORIGIN',
+    'ALLOWED_PLAYER_COUNTRIES','MANUAL_VERIFICATION_POLICY_REFERENCE','WALLET_RECONCILIATION_REFERENCE'
+  ];
   const missing = required.filter(k => !env[k]);
   if (env.LAUNCH_APPROVED !== 'true') missing.push('LAUNCH_APPROVED');
-  if (env.IDENTITY_BRIDGE_VERIFIED !== 'true') missing.push('IDENTITY_BRIDGE_VERIFIED');
+  if (env.SETTLEMENT_MODE !== 'blockchair-manual') missing.push('SETTLEMENT_MODE_BLOCKCHAIR_MANUAL');
   if (env.SEED_ENCRYPTION_KEY && !/^[a-f0-9]{64}$/i.test(env.SEED_ENCRYPTION_KEY)) missing.push('VALID_SEED_ENCRYPTION_KEY');
-  if (env.LICENSE_JURISDICTION && !['CGA', 'AGLC'].includes(env.LICENSE_JURISDICTION)) missing.push('SUPPORTED_LICENSE_JURISDICTION');
-  for (const key of ['WALLET_PROVIDER_URL', 'COMPLIANCE_PROVIDER_URL']) {
-    if (env[key]) {
-      try {
-        assert(new URL(env[key]).protocol === 'https:', 'HTTPS');
-      } catch {
-        missing.push('VALID_' + key);
-      }
-    }
+  if (env.WALLET_KEY_ENCRYPTION_KEY && !/^[a-f0-9]{64}$/i.test(env.WALLET_KEY_ENCRYPTION_KEY)) missing.push('VALID_WALLET_KEY_ENCRYPTION_KEY');
+  if (env.OPERATIONS_TOKEN && env.OPERATIONS_TOKEN.length < 32) missing.push('STRONG_OPERATIONS_TOKEN');
+  if (env.PUBLIC_ORIGIN) {
+    try { assert(new URL(env.PUBLIC_ORIGIN).protocol === 'https:','HTTPS'); } catch { missing.push('VALID_PUBLIC_ORIGIN'); }
   }
-  // These gates express configured evidence references; they do not verify a licence or certify the software.
-  return {
-    ready: missing.length === 0,
-    missing
-  };
+  if (env.LICENSE_JURISDICTION && !['CGA','AGLC'].includes(env.LICENSE_JURISDICTION)) missing.push('SUPPORTED_LICENSE_JURISDICTION');
+  // These are fail-closed configuration gates. They do not independently verify a licence, audit or certification.
+  return {ready: missing.length === 0, missing};
 }
 export class Engine {
   constructor(store, env) {
