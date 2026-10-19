@@ -1,3 +1,4 @@
+import { requireAllowedLocation } from './jurisdiction.mjs';
 import { createHash, createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { VERSION, newSeed, seedHash, rng, validate, maxReturn, resolveInstant, startBlackjack, actBlackjack, blackjackPayout, publicBlackjack } from './games.mjs';
 import { atomicAmount, json, ASSETS } from './store.mjs';
@@ -78,7 +79,7 @@ export class Engine {
     assert(p, 'Player verification required');
     assert(p.kyc === 'approved' && p.age_verified === 1n && p.aml === 'approved', 'KYC, age and AML approval required');
     assert((p.skill_verified_at || 0n) > 0n, 'Skill-testing question must be completed before play');
-    assert((this.env.ALLOWED_PLAYER_COUNTRIES || '').split(',').includes(p.jurisdiction), 'Player jurisdiction is not approved');
+    requireAllowedLocation(p,this.env);
     assert(p.excluded_until < BigInt(Date.now()), 'Player is self-excluded');
     assert(p.session_expires > BigInt(Date.now()), 'Session time limit reached');
     const limits = await this.store.one("limits", {

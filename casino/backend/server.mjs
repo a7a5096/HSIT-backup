@@ -1,3 +1,4 @@
+import { operatorLocationEvidence } from './jurisdiction.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
@@ -159,9 +160,9 @@ async function handle(request, response) {
       admin(request);
       const player=String(input.player||''), jurisdiction=String(input.jurisdiction||'').toUpperCase();
       if (!player.startsWith('casino:') || !/^[A-Z]{2}$/.test(jurisdiction) || typeof input.evidenceReference!=='string' || input.evidenceReference.length<8) throw bad(400,'Valid player verification evidence is required');
-      if (!(process.env.ALLOWED_PLAYER_COUNTRIES||'').split(',').map(x=>x.trim().toUpperCase()).includes(jurisdiction)) throw bad(400,'Jurisdiction is not enabled');
+      const location = operatorLocationEvidence(input, process.env);
       await store.insert('players',{id:player},true);
-      await store.update('players',{id:player},{$set:{kyc:'approved',aml:'approved',age_verified:1n,jurisdiction,session_expires:Date.now()+Number(input.sessionMinutes||60)*60000,verification_reference:input.evidenceReference}});
+      await store.update('players',{id:player},{$set:{kyc:'approved',aml:'approved',age_verified:1n,...location,session_expires:Date.now()+Number(input.sessionMinutes||60)*60000,verification_reference:input.evidenceReference}});
       const supplied=input.limits||{};
       for (const asset of ['BTC','ETH','USDT']) {
         const x=supplied[asset]; if(!x) continue;

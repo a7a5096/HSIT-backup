@@ -25,6 +25,8 @@ async function fixture() {
     "age_verified": 1,
     "skill_verified_at": Date.now(),
     "jurisdiction": 'XX',
+    "current_country": 'XX',
+    "location_verified_at": Date.now(),
     "aml": 'approved',
     "excluded_until": 0,
     "daily_loss_limit": 1000000,
