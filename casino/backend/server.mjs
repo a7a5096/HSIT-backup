@@ -5,6 +5,7 @@ import { resolve, extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { Store, json } from './store.mjs';
 import { Engine, releaseReadiness } from './engine.mjs';
+import { PlayEngine } from './play-engine.mjs';
 import { Payments } from './payments.mjs';
 import { SelfCustody } from './self-custody.mjs';
 import { Blockchair } from './blockchair.mjs';
@@ -20,6 +21,7 @@ const engine = new Engine(store, process.env),
   payments = new Payments(engine, custody, blockchair),
   accessGate = new AccessGate(store);
 const identity = new FreshIdentity(store, process.env, {accessGate});
+const playEngine = new PlayEngine(store);
 const publicOrigin = process.env.PUBLIC_ORIGIN;
 const bad = (status, message) => Object.assign(Error(message), {
   status
@@ -251,6 +253,8 @@ async function handle(request, response) {
     }
     if (!modifying) throw bad(405, 'Method not allowed');
     const actions = {
+      '/api/play/bet': async () => await playEngine.play(user,key,input),
+      '/api/play/blackjack': async () => await playEngine.blackjack(user,key,input),
       '/api/rounds/prepare': async () => await engine.prepare(user, input.clientSeed, key),
       '/api/rounds/bet': async () => await engine.bet(user, key, input),
       '/api/rounds/blackjack': async () => await engine.blackjack(user, key, input),
