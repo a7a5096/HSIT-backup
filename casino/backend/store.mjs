@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 export const ASSETS = Object.freeze({BTC:8, ETH:18, USDT:6});
 export function atomicAmount(text, asset) {
-  if (!(asset in ASSETS) || typeof text !== 'string' || !/^(0|[1-9]\d*)(\.\d+)?$/.test(text)) throw Error('Invalid asset or amount');
+  if (!Object.hasOwn(ASSETS,asset) || typeof text !== 'string' || !/^(0|[1-9]\d*)(\.\d+)?$/.test(text)) throw Error('Invalid asset or amount');
   const [whole,fraction=''] = text.split('.'), precision = ASSETS[asset];
   if(fraction.length > precision) throw Error('Amount has too many decimal places');
   const n = BigInt(whole)*10n**BigInt(precision) + BigInt(fraction.padEnd(precision,'0') || '0');
@@ -68,8 +68,10 @@ export class Store {
  async find(name,filter={},options={}){return decode(await this.collection(name).find(encode(filter),{...options,...this.options()}).toArray());}
  async one(name,filter={},options={}){return decode(await this.collection(name).findOne(encode(filter),{...options,...this.options()}));}
  async sum(name,field,filter={},alias='total'){
-  const rows=await this.collection(name).aggregate([{$match:encode(filter)},{$group:{_id:null,total:{$sum:'$'+field}}}],this.options()).toArray();
-  const value=rows[0]?.total;return {[alias]:value===undefined?0n:Long.isLong(value)?value.toBigInt():BigInt(value)};
+  let total=0n;
+  const cursor=this.collection(name).find(encode(filter),{projection:{[field]:1,_id:0},...this.options()});
+  for await(const row of cursor){const value=row[field];if(value!==undefined){requireValue(Long.isLong(value),'Stored amount is not an exact integer');total+=value.toBigInt();}}
+  return {[alias]:total};
  }
  async count(name,filter={},alias='n'){return {[alias]:BigInt(await this.collection(name).countDocuments(encode(filter),this.options()))};}
  validate(name,row){

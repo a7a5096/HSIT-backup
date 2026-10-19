@@ -245,6 +245,7 @@ export class Engine {
     return response;
   }
   async bet(player, key, input) {
+    assert(typeof input.roundId==='string'&&/^[a-f0-9-]{36}$/.test(input.roundId),'Invalid round identifier');
     this.ready();
     validate(input.game, input.options);
     const stake = atomicAmount(input.amount, input.asset);
@@ -324,6 +325,7 @@ export class Engine {
     });
   }
   async blackjack(player, key, input) {
+    assert(typeof input.roundId==='string'&&/^[a-f0-9-]{36}$/.test(input.roundId),'Invalid round identifier');
     // Completing a funded round remains possible during a platform launch pause.
     return await this.idempotent(player, key, {
       action: 'blackjack',

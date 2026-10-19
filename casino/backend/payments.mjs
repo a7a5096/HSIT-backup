@@ -64,6 +64,7 @@ export class Payments {
     }, {});
   }
   async depositEvent(event) {
+    need(typeof event.addressId==='string'&&event.addressId.length<=200,'Invalid address identifier');
     this.engine.ready();
     need(event.finalized === true && event.screening === 'approved', 'Only finalized, screened deposits can be credited');
     const s = this.store,
