@@ -6,6 +6,8 @@ RUN npm install --include=dev --ignore-scripts
 COPY backend ./backend
 COPY test ./test
 COPY dist ./dist
+COPY operator ./operator
+COPY exchange ./exchange
 RUN npm test && npm prune --omit=dev && npm cache clean --force
 RUN chown -R node:node /app
 USER node

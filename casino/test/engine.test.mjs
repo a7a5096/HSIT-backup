@@ -77,7 +77,7 @@ test('release remains closed without real integration configuration', async () =
   assert.equal(releaseReadiness(env).ready, false);
 });
 test('business-hour clock skips weekends',()=>{const friday=new Date('2026-02-06T20:00:00Z').getTime(),due=addBusinessHours(friday,48);assert.equal(due,new Date('2026-02-16T20:00:00Z').getTime());});
-test('redemption moves UBT through casino and exchange stages',async()=>{const {store,engine}=await fixture(),p=new Payments(engine);await p.mintSweeps('alice',100000000n,'test');const r=await p.requestRedemption('alice','redeem-test-0001',{amount:'40'});assert.equal(r.status,'queued');const c=await p.markExchangeCredited(r.id);assert.equal(c.status,'awaiting_exchange');const x=await p.exchangeRedeem('alice','exchange-test-001',{amount:'40',asset:'USDT',destination:'0x'+'b'.repeat(40)});assert.equal(x.status,'payout_queued');const paid=await p.markExchangePaid(x.id,'ab'.repeat(32));assert.equal(paid.status,'paid');});
+ test('redemption moves UBT through casino and exchange stages',async()=>{const {store,engine}=await fixture(),p=new Payments(engine);await p.mintSweeps('alice',100000000n,'test');const r=await p.requestRedemption('alice','redeem-test-0001',{amount:'40'});assert.equal(r.status,'queued');const c=await p.markExchangeCredited(r.id);assert.equal(c.status,'awaiting_exchange');const x=await p.exchangeRedeem('alice','exchange-test-001',{amount:'40',asset:'USDT',destination:'0x'+'b'.repeat(40)});assert.equal(x.status,'payout_queued');const paid=await p.markExchangePaid(x.id,'0x'+'ab'.repeat(32));assert.equal(paid.status,'paid');});
 test('ledger transfer and rollback conserve funds; history is immutable', async () => {
   const {
       store

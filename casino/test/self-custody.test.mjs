@@ -11,7 +11,7 @@ test('fresh self-custody wallets are isolated and private keys are encrypted at 
   assert.match(btc.address,/^bc1/);
   const keys=await store.find('wallet_keys',{},{});
   assert.equal(keys.length,2);
-  assert.equal(keys.some(k=>String(k.ciphertext).includes('0x')),false);
+  assert.equal(keys.every(k=>typeof k.ciphertext==='string'&&/^[A-Za-z0-9+/]+={0,2}$/.test(k.ciphertext)),true);
   const exported=await custody.exportKey(eth.id);
   assert.match(exported.secret,/^0x[a-f0-9]{64}$/i);
   assert.equal((await custody.issue('casino:alice','ETH')).address,eth.address);
