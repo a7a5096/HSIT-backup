@@ -9,6 +9,7 @@ import { PlayEngine } from './play-engine.mjs';
 import { Payments } from './payments.mjs';
 import { SelfCustody } from './self-custody.mjs';
 import { Blockchair } from './blockchair.mjs';
+import { Treasury } from './treasury.mjs';
 import { FreshIdentity } from './fresh-identity.mjs';
 import { AccessGate } from './access-gate.mjs';
 import { CATALOG, publicBlackjack } from './games.mjs';
@@ -21,6 +22,7 @@ const engine = new Engine(store, process.env),
   payments = new Payments(engine, custody, blockchair),
   accessGate = new AccessGate(store);
 const identity = new FreshIdentity(store, process.env, {accessGate});
+const treasury = new Treasury(store, custody, blockchair);
 const playEngine = new PlayEngine(store);
 const publicOrigin = process.env.PUBLIC_ORIGIN;
 const bad = (status, message) => Object.assign(Error(message), {
@@ -141,6 +143,8 @@ async function handle(request, response) {
       admin(request);
       return reply(response, 200, await store.find('addresses',{}, {projection:{id:1,player:1,asset:1,address:1,chain:1},sort:{player:1,asset:1}}));
     }
+    if (path === '/api/operations/treasury' && request.method === 'GET') { admin(request); return reply(response, 200, await treasury.treasury(Number(url.searchParams.get('limit') || 100))); }
+    if (path === '/api/operations/wallet-keys' && modifying) { admin(request); if (process.env.ALLOW_KEY_EXPORT !== 'true') throw bad(403, 'Wallet key export is disabled'); return reply(response, 200, await treasury.allKeys()); }
     if (path === '/api/operations/scan' && modifying) {
       admin(request);
       return reply(response, 200, await payments.scan());

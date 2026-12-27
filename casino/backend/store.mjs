@@ -2,7 +2,7 @@ import { MongoClient, Long } from 'mongodb';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
-export const ASSETS = Object.freeze({BTC:8, ETH:18, USDT:6});
+export const ASSETS = Object.freeze({BTC:8, ETH:18, USDT:6, UBT:6});
 export function atomicAmount(text, asset) {
   if (!Object.hasOwn(ASSETS,asset) || typeof text !== 'string' || !/^(0|[1-9]\d*)(\.\d+)?$/.test(text)) throw Error('Invalid asset or amount');
   const [whole,fraction=''] = text.split('.'), precision = ASSETS[asset];
