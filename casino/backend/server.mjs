@@ -25,6 +25,7 @@ const identity = new FreshIdentity(store, process.env, {accessGate});
 const treasury = new Treasury(store, custody, blockchair);
 const playEngine = new PlayEngine(store);
 const publicOrigin = process.env.PUBLIC_ORIGIN;
+const origins = new Set([process.env.PUBLIC_ORIGIN, process.env.EXCHANGE_ORIGIN].filter(Boolean));
 const bad = (status, message) => Object.assign(Error(message), {
   status
 });
@@ -106,7 +107,7 @@ async function handle(request, response) {
     }
     const modifying = request.method === 'POST';
     if (modifying && !path.startsWith('/api/operations/')) {
-      if (!publicOrigin || request.headers.origin !== publicOrigin || request.headers['x-hsit-request'] !== '1') throw bad(403, 'Same-origin request required');
+      if (!origins.has(request.headers.origin) || request.headers['x-hsit-request'] !== '1') throw bad(403, 'Same-origin request required');
     }
     let raw = '',
       input = {};
@@ -144,6 +145,7 @@ async function handle(request, response) {
       return reply(response, 200, await store.find('addresses',{}, {projection:{id:1,player:1,asset:1,address:1,chain:1},sort:{player:1,asset:1}}));
     }
     if (path === '/api/operations/treasury' && request.method === 'GET') { admin(request); return reply(response, 200, await treasury.treasury(Number(url.searchParams.get('limit') || 100))); }
+    if (path === '/api/operations/solvency' && request.method === 'GET') { admin(request); return reply(response, 200, await treasury.solvency()); }
     if (path === '/api/operations/wallet-keys' && modifying) { admin(request); if (process.env.ALLOW_KEY_EXPORT !== 'true') throw bad(403, 'Wallet key export is disabled'); return reply(response, 200, await treasury.allKeys()); }
     if (path === '/api/operations/scan' && modifying) {
       admin(request);
