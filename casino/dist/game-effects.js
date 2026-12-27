@@ -8,6 +8,7 @@
   const roulette = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
   const fortune = [...Array(16).fill(0),...Array(8).fill(1),...Array(4).fill(2),3,3,4,5];
   const weights = [1000,120,30,12,6,3,2,3,6,12,30,120,1000];
+  const plinkoDenom = weights.reduce((sum,w,i)=>{let c=1;for(let j=1;j<=i;j++)c=c*(13-j)/j;return sum+w*c;},0)*100;
   const precision = {PLAY:0,BTC:8,ETH:18,USDT:6};
   let previous = null;
   let animations = [];
@@ -161,7 +162,7 @@
     points.push({left:(50+(2*slot-12)*3.5)+'%',top:'94%'});
     const bins=element('div','motion-bins');
     weights.forEach((w,i)=>{
-      const bin=element('span','motion-bin'+(i===slot?' is-landed':''),multiplier(w*4096*97/2666000));
+      const bin=element('span','motion-bin'+(i===slot?' is-landed':''),multiplier(w*4096*97/plinkoDenom));
       bin.title='Slot '+(i+1)+' of 13';
       bins.append(bin);
     });

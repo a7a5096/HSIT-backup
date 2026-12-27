@@ -66,14 +66,16 @@ function selectedOptions(){
 }
 function renderResult(result){
   if(!result||!result.result){$('gameMessage').textContent='The game response was incomplete. No balance change was applied.';return;}
+  const abandon=$('abandon');
   if(result.status==='active'){
-    if(!$('abandon')){const b=document.createElement('button');b.id='abandon';b.className='outline';b.textContent='Abandon and refund stake';b.addEventListener('click',abandonBlackjack);$('gameDialog').querySelector('.button-row').append(b);}
+    if(result.game==='blackjack'&&result.asset==='PLAY'&&!abandon){const b=document.createElement('button');b.id='abandon';b.className='outline';b.textContent='Abandon and refund stake';b.addEventListener('click',abandonBlackjack);$('gameDialog').querySelector('.button-row').append(b);}
     app.active={id:result.id,step:result.step,asset:result.asset||app.active?.asset||app.asset,canDouble:result.result.player.length===2};$('bet').hidden=true;for(const id of ['hit','stand','double'])$(id).hidden=false;
     const cards=c=>c===null?'?':['A','2','3','4','5','6','7','8','9','10','J','Q','K'][c%13]+['♠','♥','♦','♣'][Math.floor(c/13)];
     $('gameStage').innerHTML='<div class="game-result"><p>Dealer</p><div class="cards">'+result.result.dealer.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div><p>Your hand · '+result.result.playerValue+'</p><div class="cards">'+result.result.player.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div></div>';
     window.HSITEffects?.render(app.game.id,result);
     $('double').disabled=result.result.player.length!==2;$('gameMessage').textContent='Choose your next action.';return;
   }
+  abandon?.remove();
   app.active=null;$('bet').hidden=false;for(const id of ['hit','stand','double'])$(id).hidden=true;
   $('gameStage').innerHTML='<div class="game-result"><b>'+escape(fmt(result.payout,decimals[result.asset]))+'</b><p>'+escape(result.asset)+' gross return</p><p>'+escape(JSON.stringify(result.result))+'</p></div>';
   window.HSITEffects?.render(app.game.id,result);
@@ -107,7 +109,7 @@ async function abandonBlackjack(){
   if(!app.active||app.busy||app.active.asset!=='PLAY')return;
   if(!confirm('Abandon this hand and refund the stake?'))return;
   app.busy=true;
-  try{renderResult(await api('/api/play/blackjack/abandon',{roundId:app.active.id,step:app.active.step,stake:$('stake').value},crypto.randomUUID()));await loadWallet();}
+  try{const result=await api('/api/play/blackjack/abandon',{roundId:app.active.id,step:app.active.step,stake:$('stake').value},crypto.randomUUID());renderResult(result);await loadWallet();$('gameDialog').close();page('lobby');}
   catch(e){$('gameMessage').textContent='Abandon error: '+e.message;}
   finally{app.busy=false;}
 }
