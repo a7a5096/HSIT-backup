@@ -21,7 +21,6 @@
 @keyframes fx-deal{0%{opacity:0;transform:translate(40px,-20px) rotate(18deg)}100%{opacity:1;transform:none}}
 @media(max-width:580px){.fx-reel{font-size:34px;height:90px}.fx-dice{gap:10px}.fx-dice strong{font-size:38px}.fx-die{font-size:65px}.fx-settlement strong{font-size:17px}}
 @media(prefers-reduced-motion:reduce){.fx-reel,.fx-die,.fx-roulette,.fx-fortune,.fx-path-dot,.fx-chip,.fx-card{animation:none!important}.game-card .game-art svg{transition:none!important}}
-
 /* Game presentation: finite, outcome-neutral motion; CSP-safe external styles. */
 :root {--hsit-motion-ready:2}
 .game-stage {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;position:relative;padding:12px;overflow:hidden;min-width:0}

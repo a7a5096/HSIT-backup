@@ -13,7 +13,8 @@ import { Treasury } from './treasury.mjs';
 import { FreshIdentity } from './fresh-identity.mjs';
 import { AccessGate } from './access-gate.mjs';
 import { CATALOG, publicBlackjack } from './games.mjs';
-const root = resolve(import.meta.dirname, '../dist');
+const role = process.env.APP_ROLE || 'casino';
+const root = resolve(import.meta.dirname, role === 'exchange' ? '../exchange' : role === 'operator' ? '../operator' : '../dist');
 let store;
 try { store = await Store.open(); } catch(error) { console.error('MongoDB startup failed ('+(error.code||error.name)+'). Check database access and replica-set configuration.'); process.exit(1); }
 const engine = new Engine(store, process.env),
