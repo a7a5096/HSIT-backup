@@ -1,4 +1,4 @@
-# Isolated HSIT-backup deployment. Original hsit-app / hsit-backend are not referenced.
+# Isolated HSIT-backup deployment; both services share hsit_casino.
 services:
   - type: web
     name: HSIT-backup
@@ -10,12 +10,16 @@ services:
     numInstances: 1
     autoDeployTrigger: "off"
     healthCheckPath: /healthz
-    envVars:
+    envVars: &shared
+      - key: APP_ROLE
+        value: casino
       - key: CASINO_MONGODB_URI
         sync: false
       - key: CASINO_MONGODB_DATABASE
         value: hsit_casino
       - key: PUBLIC_ORIGIN
+        sync: false
+      - key: EXCHANGE_ORIGIN
         sync: false
       - key: LAUNCH_APPROVED
         value: "false"
@@ -55,3 +59,66 @@ services:
         sync: false
       - key: ALLOWED_PLAYER_COUNTRIES
         sync: false
+      - key: LOCATION_EVIDENCE_TTL_MS
+        value: "86400000"
+      - key: UBT_PER_BTC
+        value: "100000"
+      - key: UBT_PER_ETH
+        value: "3000"
+      - key: UBT_PER_USDT
+        value: "1"
+      - key: UBT_MIN_REDEMPTION
+        value: "10"
+      - key: REDEMPTION_BUSINESS_HOURS
+        value: "48"
+  - type: web
+    name: HSIT-exchange
+    runtime: docker
+    plan: starter
+    region: oregon
+    dockerfilePath: ./casino/Dockerfile
+    dockerContext: ./casino
+    numInstances: 1
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ROLE
+        value: exchange
+      - key: CASINO_MONGODB_URI
+        sync: false
+      - key: CASINO_MONGODB_DATABASE
+        value: hsit_casino
+      - key: PUBLIC_ORIGIN
+        sync: false
+      - key: EXCHANGE_ORIGIN
+        sync: false
+      - key: LAUNCH_APPROVED
+        value: "false"
+      - key: SETTLEMENT_MODE
+        value: blockchair-manual
+      - key: BLOCKCHAIN_SCAN_ENABLED
+        value: "false"
+      - key: SEED_ENCRYPTION_KEY
+        sync: false
+      - key: WALLET_KEY_ENCRYPTION_KEY
+        sync: false
+      - key: OPERATIONS_TOKEN
+        sync: false
+      - key: LICENSE_JURISDICTION
+        value: CGA
+      - key: LICENSE_ID
+        sync: false
+      - key: GAME_CERTIFICATION_REFERENCE
+        sync: false
+      - key: SECURITY_AUDIT_REFERENCE
+        sync: false
+      - key: MANUAL_VERIFICATION_POLICY_REFERENCE
+        sync: false
+      - key: WALLET_RECONCILIATION_REFERENCE
+        sync: false
+      - key: ALLOWED_PLAYER_COUNTRIES
+        sync: false
+      - key: UBT_MIN_REDEMPTION
+        value: "10"
+      - key: REDEMPTION_BUSINESS_HOURS
+        value: "48"

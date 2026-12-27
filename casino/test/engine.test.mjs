@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, atomicAmount } from '../backend/store.mjs';
 import { Engine, releaseReadiness } from '../backend/engine.mjs';
-import { Payments } from '../backend/payments.mjs';
+import { Payments, addBusinessHours } from '../backend/payments.mjs';
 import { rng, seedHash, resolveInstant, maxReturn, CATALOG, publicBlackjack, blackjackPayout, actBlackjack, handValue, WHEEL, PLINKO, PLINKO_DENOM } from '../backend/games.mjs';
 async function fixture() {
   const store = await makeStore();
@@ -16,7 +16,9 @@ async function fixture() {
     PUBLIC_ORIGIN:'https://casino.invalid',
     OPERATIONS_TOKEN:'x'.repeat(40),
     SEED_ENCRYPTION_KEY:'ab'.repeat(32),
-    WALLET_KEY_ENCRYPTION_KEY:'cd'.repeat(32)
+    WALLET_KEY_ENCRYPTION_KEY:'cd'.repeat(32),
+    UBT_MIN_REDEMPTION:'10',
+    REDEMPTION_BUSINESS_HOURS:'48'
   });
   const engine = new Engine(store, env);
   await store.insert("players", {
@@ -34,6 +36,7 @@ async function fixture() {
     "maximum_stake": 10000,
     "session_expires": Date.now() + 60000
   }, false);
+  await store.insert("limits", {"player":'alice',"asset":'UBT',"daily_loss_limit":1000000000,"daily_wager_limit":1000000000,"maximum_stake":100000000}, false);
   await store.insert("limits", {
     "player": 'alice',
     "asset": 'USDT',
@@ -73,6 +76,8 @@ test('release remains closed without real integration configuration', async () =
   env.LAUNCH_APPROVED = 'false';
   assert.equal(releaseReadiness(env).ready, false);
 });
+test('business-hour clock skips weekends',()=>{const friday=new Date('2026-02-06T20:00:00Z').getTime(),due=addBusinessHours(friday,48);assert.equal(due,new Date('2026-02-16T20:00:00Z').getTime());});
+test('redemption moves UBT through casino and exchange stages',async()=>{const {store,engine}=await fixture(),p=new Payments(engine);await p.mintSweeps('alice',100000000n,'test');const r=await p.requestRedemption('alice','redeem-test-0001',{amount:'40'});assert.equal(r.status,'queued');const c=await p.markExchangeCredited(r.id);assert.equal(c.status,'awaiting_exchange');const x=await p.exchangeRedeem('alice','exchange-test-001',{amount:'40',asset:'USDT',destination:'0x'+'b'.repeat(40)});assert.equal(x.status,'payout_queued');const paid=await p.markExchangePaid(x.id,'ab'.repeat(32));assert.equal(paid.status,'paid');});
 test('ledger transfer and rollback conserve funds; history is immutable', async () => {
   const {
       store

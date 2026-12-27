@@ -55,7 +55,7 @@ function showGame(id){
   window.HSITEffects?.reset();
   const game=app.catalog.find(g=>g.id===id);if(!game)return;app.game=game;app.picks=[];
   $('gameName').textContent=game.name;$('gameCategory').textContent=game.category.toUpperCase();$('gameStage').innerHTML=art(id);$('gameOptions').innerHTML=options(id);$('roundAsset').textContent=app.asset;
-  $('gameRule').textContent=game.rule;$('gameRtp').textContent='Theoretical return: '+game.rtp;$('gameMessage').textContent=app.asset==='PLAY'?'Free PLAY mode. Choose a stake to play.':app.ready?'Choose your stake and read the rules before playing.':'Real-money play is closed. Wallet and release verification are pending.';
+  $('gameRule').textContent=game.rule;$('gameRtp').textContent='Theoretical return: '+game.rtp;$('gameMessage').textContent=!app.signedIn?'You must sign in before playing.':app.asset==='PLAY'?'Free PLAY mode. Choose a stake to play.':app.ready?'Choose your stake and read the rules before playing.':'Real-money play is closed. Wallet and release verification are pending.';
   $('bet').disabled=(!app.ready&&app.asset!=='PLAY')||(app.asset!=='PLAY'&&!!sessionStorage.getItem('hsit-pending-bet'));$('bet').hidden=false;for(const id of ['hit','stand','double'])$(id).hidden=true;
   $('proof').textContent='No wager submitted.';
   $('paytable').textContent=game.id==='plinko'?'13 bins; bin i multiplier = weight[i] × 4096 × 97 / '+app.plinkoDenom+'\nWeights: '+app.plinko.join(', '):game.id==='wheel'?'Segments: 16 × 0, 8 × 1, 4 × 2, 2 × 3, 1 × 4, 1 × 5':'';
@@ -78,7 +78,7 @@ function renderResult(result){
   $('gameMessage').textContent='Round settled. Stake: '+fmt(result.stake,decimals[result.asset])+' '+result.asset+'.';$('proof').textContent=JSON.stringify(result.proof,null,2);
 }
 async function wager(){
-  if((!app.ready&&app.asset!=='PLAY')||app.busy)return;if(!app.signedIn){notify('Sign in before wagering.');return;}
+  if((!app.ready&&app.asset!=='PLAY')||app.busy)return;if(!app.signedIn){$('gameMessage').textContent='You must sign in before playing.';notify('Sign in before playing.');return;}
   const o=selectedOptions();if(['bingo','lottery'].includes(app.game.id)&&app.picks.length!==(app.game.id==='bingo'?5:3)){notify('Select the required number of numbers.');return;}
   app.busy=true;$('bet').disabled=true;
   try{
@@ -99,9 +99,9 @@ async function blackjack(action){
   try{renderResult(await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID()));await loadWallet();}catch(e){$('gameMessage').textContent=e.message;}finally{app.busy=false;['hit','stand'].forEach(id=>$(id).disabled=false);$('double').disabled=!!app.active&&!app.active.canDouble;}
 }
 async function loadWallet(){
-  const balances=[{asset:'USDT'},{asset:'ETH'},{asset:'BTC'}];let playTokens=null;
+  const balances=[{asset:'USDT'},{asset:'ETH'},{asset:'BTC'},{asset:'UBT'}];let playTokens=null;
   if(app.signedIn){try{const data=await api('/api/account');for(const b of data.balances)Object.assign(balances.find(x=>x.asset===b.asset),b);playTokens=data.playTokens;}catch(e){$('walletMessage').textContent=e.message;}}
-  $('balances').innerHTML=(playTokens===null?'':'<div class="wallet-asset"><h3>PLAY tokens</h3><strong>'+escape(playTokens)+'</strong><p>Free · No cash value · Not withdrawable</p></div>')+balances.map(b=>'<div class="wallet-asset"><h3>'+b.asset+'</h3><strong>'+(b.atomic===undefined?'—':escape(fmt(b.atomic,b.decimals)))+'</strong><p>'+({USDT:'Ethereum · ERC20',ETH:'Ethereum',BTC:'Bitcoin'})[b.asset]+'</p></div>').join('');
+  $('balances').innerHTML=(playTokens===null?'':'<div class="wallet-asset"><h3>PLAY tokens</h3><strong>'+escape(playTokens)+'</strong><p>Free · No cash value · Not withdrawable</p></div>')+balances.map(b=>'<div class="wallet-asset"><h3>'+b.asset+'</h3><strong>'+(b.atomic===undefined?'—':escape(fmt(b.atomic,b.decimals)))+'</strong><p>'+({USDT:'Ethereum · ERC20',ETH:'Ethereum',BTC:'Bitcoin',UBT:'Internal sweeps unit'})[b.asset]+'</p></div>').join('');
   $('deposit').disabled=!app.ready||!app.signedIn;$('withdraw').disabled=!app.ready||!app.signedIn;
 }
 async function loadHistory(){
@@ -152,6 +152,7 @@ $('registerForm').addEventListener('submit',async e=>{
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('/api/session/login',{email:$('email').value,password:$('password').value});app.signedIn=true;$('login').textContent='Sign out';$('loginDialog').close();$('exclude').disabled=false;loadWallet();notify('Signed in.');await ensureSkill();}catch(e){$('loginMessage').textContent=e.message;}finally{$('password').value='';button.disabled=false;}});
 $('deposit').onclick=async()=>{try{const result=await api('/api/wallet/address',{asset:$('walletAsset').value});$('walletMessage').textContent=result.address+' · '+result.chain;}catch(e){$('walletMessage').textContent=e.message;}};
 $('withdraw').onclick=async()=>{try{const result=await api('/api/wallet/withdraw',{asset:$('walletAsset').value,amount:$('withdrawAmount').value,destination:$('destination').value},crypto.randomUUID());$('walletMessage').textContent='Withdrawal '+result.id+' is '+result.status+'.';loadWallet();}catch(e){$('walletMessage').textContent=e.message;}};
+if($('redeem'))$('redeem').onclick=async()=>{try{const result=await api('/api/wallet/redeem',{amount:$('redeemAmount').value},crypto.randomUUID());$('redeemMessage').textContent='Redemption '+result.id+' queued. Target: up to 48 Curaçao business hours.';loadWallet();}catch(e){$('redeemMessage').textContent=e.message;}};
 $('exclude').onclick=async()=>{try{await api('/api/account/exclude',{days:Number($('exclusionDays').value)},crypto.randomUUID());$('excludeMessage').textContent='Self-exclusion applied.';}catch(e){$('excludeMessage').textContent=e.message;}};
 async function initialize(){
   const config=await fetch('/catalog.json').then(r=>r.json());app.catalog=config.catalog;app.plinko=config.plinko;app.plinkoDenom=config.plinkoDenom;games();loadWallet();
