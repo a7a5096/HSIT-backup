@@ -36,7 +36,7 @@ async function api(path,data,key){
   const headers={'Content-Type':'application/json','x-hsit-request':'1'};if(key)headers['Idempotency-Key']=key;
   const r=await fetch(path,{method:data===undefined?'GET':'POST',headers,body:data===undefined?undefined:JSON.stringify(data)});
   let value;try{value=await r.json();}catch{throw Error('Casino backend is not deployed or configured.');}
-  if(!r.ok)throw Error(value.error||'Request failed');return value;
+  if(!r.ok){const error=Error(value.error||'Request failed');error.status=r.status;throw error;}return value;
 }
 function page(name){document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==name);document.querySelectorAll('.nav').forEach(el=>el.classList.toggle('active',el.dataset.page===name));if(name==='wallet')loadWallet();if(name==='history')loadHistory();window.scrollTo({top:0});}
 function games(filter='All'){
@@ -92,7 +92,10 @@ async function wager(){
     const input={roundId:prepared.id,asset:app.asset,amount:$('stake').value,game:app.game.id,options:o},key=crypto.randomUUID();
     sessionStorage.setItem('hsit-pending-bet',JSON.stringify({input,key}));
     const result=await api('/api/rounds/bet',input,key);sessionStorage.removeItem('hsit-pending-bet');renderResult(result);
-  }catch(e){$('gameMessage').textContent=e.message+' Review activity before submitting another wager.';}
+  }catch(e){
+    if(e.status&&e.status<500)sessionStorage.removeItem('hsit-pending-bet');
+    $('gameMessage').textContent=e.message+' Review activity before submitting another wager.';
+  }
   finally{app.busy=false;$('bet').disabled=(!app.ready&&app.asset!=='PLAY')||!!sessionStorage.getItem('hsit-pending-bet');}
 }
 async function blackjack(action){
@@ -128,6 +131,14 @@ async function loadWallet(){
   $('withdraw').disabled=!app.ready||!app.signedIn;
   if($('redeem'))$('redeem').disabled=!app.ready||!app.signedIn;
   if(app.signedIn)loadRedemptions();
+}
+
+async function resumeActiveRound(){
+  if(!app.signedIn)return;
+  try{
+    const account=await api('/api/account');
+    if(account.active&&!app.active){showGame('blackjack');renderResult(account.active);}
+  }catch{}
 }
 
 async function loadHistory(){
@@ -175,7 +186,7 @@ $('registerForm').addEventListener('submit',async e=>{
   }catch(e){message.textContent=e.message;}
   finally{button.disabled=false;}
 });
-$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('/api/session/login',{email:$('email').value,password:$('password').value});app.signedIn=true;$('login').textContent='Sign out';$('loginDialog').close();$('exclude').disabled=false;loadWallet();notify('Signed in.');await ensureSkill();}catch(e){$('loginMessage').textContent=e.message;}finally{$('password').value='';button.disabled=false;}});
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('/api/session/login',{email:$('email').value,password:$('password').value});app.signedIn=true;await resumeActiveRound();$('login').textContent='Sign out';$('loginDialog').close();$('exclude').disabled=false;loadWallet();notify('Signed in.');await ensureSkill();}catch(e){$('loginMessage').textContent=e.message;}finally{$('password').value='';button.disabled=false;}});
 $('deposit').onclick=async()=>{try{const result=await api('/api/wallet/address',{asset:$('walletAsset').value});$('walletMessage').textContent=result.address+' · '+result.chain;}catch(e){$('walletMessage').textContent=e.message;}};
 $('withdraw').onclick=async()=>{try{const result=await api('/api/wallet/withdraw',{asset:$('walletAsset').value,amount:$('withdrawAmount').value,destination:$('destination').value},crypto.randomUUID());$('walletMessage').textContent='Withdrawal '+result.id+' is '+result.status+'.';loadWallet();}catch(e){$('walletMessage').textContent=e.message;}};
 if($('redeem'))$('redeem').onclick=async()=>{
