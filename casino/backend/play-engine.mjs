@@ -22,7 +22,11 @@ export class PlayEngine {
    if(input.game==='blackjack'){
     state=startBlackjack(random);status=state.status;result=publicBlackjack(state);
     if(status==='settled')payout=blackjackPayout(state,stake);
-   }else{const outcome=resolveInstant(input.game,stake,input.options,random);payout=outcome.payout;result=outcome.result}
+   }else{const outcome=resolveInstant(input.game,stake,input.options,random);payout=outcome.payout;result=outcome.result;
+    // PLAY tokens are whole units. Preserve a visible non-zero return when a
+    // positive normalized Plinko outcome truncates below one PLAY token.
+    if(input.game==='plinko'&&payout===0n&&result.multiplierNumerator>0)payout=1n;
+   }
    const response={id,asset:'PLAY',stake:String(stake),payout:String(payout),status,result,step:status==='active'?1:0,commitment:seedHash(seed),seed:status==='settled'?seed:undefined};
    await s.update('play_tokens',{player},{$inc:{balance:payout-stake}});
    await s.insert('play_rounds',{id,player,key,request:JSON.stringify(input),response:JSON.stringify(response),status,stake,state:state?JSON.stringify(state):null,seed,created:Date.now()},false);

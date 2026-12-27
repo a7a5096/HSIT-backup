@@ -65,6 +65,7 @@ function selectedOptions(){
   switch(app.game.id){case 'dice':return {threshold:Number($('threshold').value)};case 'roulette':return {type:$('rouletteType').value,number:Number($('rouletteNumber').value)};case 'lottery':case 'bingo':return {numbers:[...app.picks]};default:return {};}
 }
 function renderResult(result){
+  if(!result||!result.result){$('gameMessage').textContent='The game response was incomplete. No balance change was applied.';return;}
   if(result.status==='active'){
     app.active={id:result.id,step:result.step,asset:result.asset||app.active?.asset||app.asset,canDouble:result.result.player.length===2};$('bet').hidden=true;for(const id of ['hit','stand','double'])$(id).hidden=false;
     const cards=c=>c===null?'?':['A','2','3','4','5','6','7','8','9','10','J','Q','K'][c%13]+['♠','♥','♦','♣'][Math.floor(c/13)];
@@ -96,7 +97,7 @@ async function wager(){
 }
 async function blackjack(action){
   if(!app.active||app.busy)return;app.busy=true;['hit','stand','double'].forEach(id=>$(id).disabled=true);
-  try{renderResult(await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID()));await loadWallet();}catch(e){$('gameMessage').textContent=e.message;}finally{app.busy=false;['hit','stand'].forEach(id=>$(id).disabled=false);$('double').disabled=!!app.active&&!app.active.canDouble;}
+  try{const result=await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID());renderResult(result);await loadWallet();}catch(e){$('gameMessage').textContent='Blackjack error: '+e.message;}finally{app.busy=false;['hit','stand'].forEach(id=>$(id).disabled=false);$('double').disabled=!!app.active&&!app.active.canDouble;}
 }
 async function loadWallet(){
   const balances=[{asset:'USDT'},{asset:'ETH'},{asset:'BTC'},{asset:'UBT'}];let playTokens=null;
