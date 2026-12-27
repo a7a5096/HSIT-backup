@@ -42,11 +42,17 @@ export class PlayEngine {
    const round=await s.one('play_rounds',{id:input.roundId,player},{});
    check(round&&round.status==='active','No active play-token blackjack round');
    check(Number(JSON.parse(round.response).step)===input.step,'Round changed');
+   const old=JSON.parse(round.response);
+   if(!round.stake||round.stake<=0n){
+    const recovered=BigInt(old.stake||0);
+    check(recovered>0n,'Invalid stake');
+    await s.update('play_rounds',{id:round.id},{$set:{stake:recovered}});
+    round.stake=recovered;
+   }
    const state=JSON.parse(round.state),wallet=await s.one('play_tokens',{player},{});
    if(input.action==='double')check(wallet.balance>=round.stake,'Insufficient play tokens to double');
    const next=actBlackjack(state,input.action);
    const payout=next.status==='settled'?blackjackPayout(next,round.stake):0n;
-   const old=JSON.parse(round.response);
    const response={...old,status:next.status,step:old.step+1,result:publicBlackjack(next),payout:String(payout),seed:next.status==='settled'?round.seed:undefined};
    await s.update('play_tokens',{player},{$inc:{balance:payout-(input.action==='double'?round.stake:0n)}});
    await s.update('play_rounds',{id:round.id},{$set:{status:next.status,state:JSON.stringify(next),response:JSON.stringify(response)}});
