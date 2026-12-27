@@ -11,6 +11,9 @@
   const precision = {PLAY:0,BTC:8,ETH:18,USDT:6};
   let previous = null;
   let animations = [];
+  const stylesUrl = '/game-motion.css?v=2';
+  let pending = null;
+  let stylesRequested = false;
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const element = (tag, cls, value) => {
     const node = document.createElement(tag);
@@ -30,7 +33,27 @@
     for (const animation of animations) animation.cancel();
     animations = [];
   }
-  function reset() { stopMotion(); previous = null; }
+  function reset() { stopMotion(); previous = null; pending = null; }
+  // An old cached HTML document may run a new script without its new stylesheet.
+  // Never animate unconstrained elements; load the matching external CSS first.
+  function stylesReady() {
+    if (typeof window.getComputedStyle !== 'function') return true;
+    return window.getComputedStyle(document.documentElement).getPropertyValue('--hsit-motion-ready').trim()==='2';
+  }
+  function recoverStyles() {
+    if(stylesRequested||!document.head) return;
+    stylesRequested=true;
+    const link=element('link');
+    link.rel='stylesheet';
+    link.href=stylesUrl;
+    link.addEventListener('load',()=>{
+      stylesRequested=false;
+      const p=pending;
+      if(p&&p.stage.firstElementChild===p.placeholder&&stylesReady()) render(p.game,p.response);
+    },{once:true});
+    link.addEventListener('error',()=>{stylesRequested=false;},{once:true});
+    document.head.append(link);
+  }
   const amount = (value, asset) => {
     const n = BigInt(value ?? 0), digits = precision[asset] ?? 0;
     if (!digits) return n.toString();
@@ -41,6 +64,34 @@
   const caption = (heading, detail) => add(element('div','motion-caption'),element('strong','',heading),element('span','',detail));
   const ratio = r => Number(r.multiplierNumerator) / Number(r.multiplierDenominator);
   const multiplier = n => Number(n.toFixed(3)).toString()+'×';
+  function settlementAmounts(game,response) {
+    const asset=response.asset;
+    let stake=BigInt(response.stake ?? 0);
+    // PLAY returns original stake for a double; real-currency settlement returns total.
+    if(asset==='PLAY'&&game==='blackjack'&&response.result.doubled) stake*=2n;
+    return {gross:amount(response.payout,asset)+' '+asset,stake:amount(stake,asset)+' '+asset};
+  }
+  function readableFallback(game,response) {
+    const r=response.result;
+    const box=element('div','game-result');
+    const line=value=>box.append(element('p','',value));
+    const cards=values=>(values||[]).map(n=>n===null?'Face-down':ranks[n%13]+suits[Math.floor(n/13)]).join(' · ');
+    switch(game) {
+      case 'slot3': case 'slot5': line('Reels: '+(r.reels||[]).map(n=>symbols[n]).join(' · ')); line('Gross multiplier '+multiplier(ratio(r))); break;
+      case 'dice': line('Roll: '+(Number(r.roll)/100).toFixed(2)); line('Target below '+Number(r.threshold).toFixed(2)); break;
+      case 'roulette': line('Number '+r.number+' · '+r.color); break;
+      case 'wheel': line('Segment '+(Number(r.segment)+1)+' of 32'); line('Gross multiplier '+r.multiplier+'×'); break;
+      case 'plinko': line('Slot '+(Number(r.slot)+1)+' of 13'); line('Gross multiplier '+multiplier(ratio(r))); line('Path: '+(r.path||[]).map(d=>d?'R':'L').join(' ')); break;
+      case 'bingo': case 'lottery': line('Drawn: '+(r.drawn||[]).join(' · ')); line('Matched: '+((r.matches||[]).join(' · ')||'None')); break;
+      case 'blackjack': line('Dealer: '+cards(r.dealer)+(r.dealerValue==null?'':' · Total '+r.dealerValue)); line('Your hand: '+cards(r.player)+' · Total '+r.playerValue); break;
+    }
+    if(response.status!=='active') {
+      const amounts=settlementAmounts(game,response);
+      line('Gross return: '+amounts.gross);
+      line('Total stake: '+amounts.stake);
+    }
+    return box;
+  }
   function slots(scene,r) {
     const reels = r.reels || [];
     const cabinet = element('div','motion-cabinet');
@@ -155,6 +206,14 @@
     const stage=document.getElementById('gameStage');
     if(!stage||!response?.result) return;
     stopMotion();
+    pending=null;
+    if(!stylesReady()) {
+      const placeholder=readableFallback(game,response);
+      stage.replaceChildren(placeholder);
+      pending={game,response,stage,placeholder};
+      recoverStyles();
+      return;
+    }
     const scene=element('div','motion-scene motion-'+game);
     const r=response.result;
     switch(game) {
@@ -168,11 +227,8 @@
     }
     stage.replaceChildren(scene);
     if(response.status!=='active') {
-      const asset=response.asset;
-      let stake=BigInt(response.stake ?? 0);
-      // PLAY returns the original stake after a double; real-currency settlement returns the total.
-      if(asset==='PLAY'&&game==='blackjack'&&r.doubled) stake*=2n;
-      const settlement=add(element('div','motion-settlement'),element('span','','Gross return'),element('strong','',amount(response.payout,asset)+' '+asset),element('small','','Total stake '+amount(stake,asset)+' '+asset));
+      const amounts=settlementAmounts(game,response);
+      const settlement=add(element('div','motion-settlement'),element('span','','Gross return'),element('strong','',amounts.gross),element('small','','Total stake '+amounts.stake));
       settlement.setAttribute('role','status');
       stage.append(settlement);
     }

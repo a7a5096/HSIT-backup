@@ -5,17 +5,20 @@ import {runInNewContext} from 'node:vm';
 
 const source = readFileSync(new URL('../dist/game-effects.js',import.meta.url),'utf8');
 class Node {
-  constructor(tag){ this.tag=tag; this.children=[];this.attrs={};this.styles={};this.className='';this.textContent='';this.style={setProperty:(k,v)=>{this.styles[k]=v}}; }
+  constructor(tag){ this.tag=tag; this.children=[];this.attrs={};this.styles={};this.events={};this.className='';this.textContent='';this.style={setProperty:(k,v)=>{this.styles[k]=v}}; }
+  get firstElementChild(){return this.children[0]}
+  addEventListener(name,fn){this.events[name]=fn}
   append(...children){this.children.push(...children)}
   replaceChildren(...children){this.children=children}
   setAttribute(k,v){this.attrs[k]=v}
   animate(frames,options){this.animation={frames,options,cancelled:false,cancel(){this.cancelled=true}};return this.animation;}
 }
-function harness(reduced=false) {
-  const stage=new Node('div');
-  const window={matchMedia:()=>({matches:reduced})};
-  runInNewContext(source,{window,document:{getElementById:()=>stage,createElement:tag=>new Node(tag)}});
-  return {stage,fx:window.HSITEffects};
+function harness(reduced=false,initialStylesReady=true) {
+  const stage=new Node('div'),head=new Node('head');
+  let styled=initialStylesReady;
+  const window={matchMedia:()=>({matches:reduced}),getComputedStyle:()=>({getPropertyValue:()=>styled?'2':''})};
+  runInNewContext(source,{window,document:{head,documentElement:new Node('html'),getElementById:()=>stage,createElement:tag=>new Node(tag)}});
+  return {stage,head,fx:window.HSITEffects,loadStyles(){styled=true;head.firstElementChild.events.load()}};
 }
 const visit=(node,predicate)=>[...(predicate(node)?[node]:[]),...node.children.flatMap(x=>visit(x,predicate))];
 const by=(node,cls)=>visit(node,n=>n.className.split(' ').includes(cls));
@@ -109,4 +112,44 @@ test('new results cancel animations from the previous scene',()=>{
   assert.equal(animation.cancelled,true);
   fx.reset();
   assert.equal(by(stage,'motion-die')[0].animation.cancelled,true);
+});
+test('all nine games show readable results without CSS and never animate unstyled elements',()=>{
+  const {stage,head,fx,loadStyles}=harness(false,false);
+  const fixtures=[
+    ['lottery',{drawn:[14,8,9],matches:[9]},'14 · 8 · 9'],
+    ['bingo',{drawn:[1,4,7],matches:[4]},'1 · 4 · 7'],
+    ['wheel',{segment:1,multiplier:0},'Segment 2 of 32'],
+    ['roulette',{number:12,color:'red'},'Number 12'],
+    ['slot3',{reels:[0,1,2],multiplierNumerator:0,multiplierDenominator:1},'♠ · ♥ · ♦'],
+    ['slot5',{reels:[0,0,0,0,0],multiplierNumerator:260,multiplierDenominator:1},'260×'],
+    ['dice',{roll:4999,threshold:50},'49.99'],
+    ['plinko',{path:Array(12).fill(1),slot:12,multiplierNumerator:1,multiplierDenominator:2},'Slot 13 of 13'],
+    ['blackjack',{dealer:[0,null],player:[4,11],playerValue:15,dealerValue:null},'Face-down']
+  ];
+  for(const [game,result,expected] of fixtures){
+    fx.render(game,settled(result));
+    assert.equal(by(stage,'game-result').length,1,game);
+    assert.ok(texts(stage).includes(expected),game);
+    assert.match(texts(stage),/Gross return: 0 PLAY/);
+    assert.equal(visit(stage,n=>n.animation).length,0);
+  }
+  assert.equal(head.children.length,1,'only one recovery stylesheet is requested');
+  assert.equal(head.firstElementChild.href,'/game-motion.css?v=2');
+  loadStyles();
+  assert.equal(by(stage,'motion-card').length,4);
+  assert.equal(by(stage,'game-result').length,0);
+});
+test('late stylesheet must not replace the stage after a dialog is closed',()=>{
+  const {stage,fx,loadStyles}=harness(false,false);
+  fx.render('wheel',settled({segment:1,multiplier:0}));
+  fx.reset();
+  stage.replaceChildren(new Node('svg'));
+  loadStyles();
+  assert.equal(stage.firstElementChild.tag,'svg');
+});
+test('main CSS also contains the complete motion stylesheet as a cache fallback',()=>{
+  const main=readFileSync(new URL('../dist/casino.css',import.meta.url),'utf8');
+  const motion=readFileSync(new URL('../dist/game-motion.css',import.meta.url),'utf8');
+  assert.ok(main.trimEnd().endsWith(motion.trimEnd()));
+  assert.match(motion,/--hsit-motion-ready:2/);
 });

@@ -11,8 +11,10 @@ test('merged wallet and animations load without a redemption button; signed-out 
     id,textContent:'',innerHTML:'',value:'',hidden:false,disabled:false,
     addEventListener(){},showModal(){this.open=true},close(){this.open=false}
   }]));
-  assert.match(html,/href="\/game-motion\.css"/);
-  assert.match(html,/href="\/wallet\.css"/);
+  assert.match(html,/href="\/casino\.css\?v=2"/);
+  assert.match(html,/href="\/game-motion\.css\?v=2"/);
+  assert.match(html,/href="\/wallet\.css\?v=2"/);
+  assert.match(html,/src="\/game-effects\.js\?v=2"/);
   const requests=[];
   const context=createContext({
     document:{getElementById:id=>ids.get(id)||null,addEventListener(){}},
