@@ -50,7 +50,9 @@ function options(id){
   return '';
 }
 function showGame(id){
+  if(app.busy){notify('Please wait for the current request.');return;}
   if(app.active){notify('Finish your active blackjack round first.');return;}
+  window.HSITEffects?.reset();
   const game=app.catalog.find(g=>g.id===id);if(!game)return;app.game=game;app.picks=[];
   $('gameName').textContent=game.name;$('gameCategory').textContent=game.category.toUpperCase();$('gameStage').innerHTML=art(id);$('gameOptions').innerHTML=options(id);$('roundAsset').textContent=app.asset;
   $('gameRule').textContent=game.rule;$('gameRtp').textContent='Theoretical return: '+game.rtp;$('gameMessage').textContent=app.asset==='PLAY'?'Free PLAY mode. Choose a stake to play.':app.ready?'Choose your stake and read the rules before playing.':'Real-money play is closed. Wallet and release verification are pending.';
@@ -64,7 +66,7 @@ function selectedOptions(){
 }
 function renderResult(result){
   if(result.status==='active'){
-    app.active={id:result.id,step:result.step,asset:result.asset};$('bet').hidden=true;for(const id of ['hit','stand','double'])$(id).hidden=false;
+    app.active={id:result.id,step:result.step,asset:result.asset||app.active?.asset||app.asset,canDouble:result.result.player.length===2};$('bet').hidden=true;for(const id of ['hit','stand','double'])$(id).hidden=false;
     const cards=c=>c===null?'?':['A','2','3','4','5','6','7','8','9','10','J','Q','K'][c%13]+['♠','♥','♦','♣'][Math.floor(c/13)];
     $('gameStage').innerHTML='<div class="game-result"><p>Dealer</p><div class="cards">'+result.result.dealer.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div><p>Your hand · '+result.result.playerValue+'</p><div class="cards">'+result.result.player.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div></div>';
     window.HSITEffects?.render(app.game.id,result);
@@ -94,7 +96,7 @@ async function wager(){
 }
 async function blackjack(action){
   if(!app.active||app.busy)return;app.busy=true;['hit','stand','double'].forEach(id=>$(id).disabled=true);
-  try{renderResult(await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID()));await loadWallet();}catch(e){$('gameMessage').textContent=e.message;}finally{app.busy=false;['hit','stand','double'].forEach(id=>$(id).disabled=false);}
+  try{renderResult(await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID()));await loadWallet();}catch(e){$('gameMessage').textContent=e.message;}finally{app.busy=false;['hit','stand'].forEach(id=>$(id).disabled=false);$('double').disabled=!!app.active&&!app.active.canDouble;}
 }
 async function loadWallet(){
   const balances=[{asset:'USDT'},{asset:'ETH'},{asset:'BTC'}];let playTokens=null;
@@ -114,8 +116,8 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{if(e.target.id==='threshold'){const n=Number(e.target.value);$('thresholdValue').textContent=n+'.00';$('diceOdds').textContent=n+'% chance · '+(99/n).toFixed(4)+'× gross return';}});
 $('asset').addEventListener('change',e=>{if(app.active){e.target.value=app.asset;notify('Finish your round before changing currency.');return;}app.asset=e.target.value;});
 $('browse').onclick=()=>$('games').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
-$('closeGame').onclick=()=>{if(app.active){notify('Finish your active round first.');return;}$('gameDialog').close();};
-$('gameDialog').addEventListener('cancel',e=>{if(app.active)e.preventDefault();});
+$('closeGame').onclick=()=>{if(app.busy||app.active){notify(app.busy?'Please wait for the current request.':'Finish your active round first.');return;}window.HSITEffects?.reset();$('gameDialog').close();};
+$('gameDialog').addEventListener('cancel',e=>{if(app.active||app.busy)e.preventDefault();else window.HSITEffects?.reset();});
 $('bet').onclick=wager;['hit','stand','double'].forEach(id=>$(id).onclick=()=>blackjack(id));
 $('login').onclick=async()=>{if(app.signedIn){try{await api('/api/session/logout',{});app.signedIn=false;$('login').textContent='Sign in';notify('Signed out.');loadWallet();}catch(e){notify(e.message);}}else $('loginDialog').showModal();};$('closeLogin').onclick=()=>$('loginDialog').close();
 async function ensureSkill(){
