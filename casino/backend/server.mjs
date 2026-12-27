@@ -84,7 +84,8 @@ async function handle(request, response) {
       catalog: CATALOG,
       mode: 'real-money',
       authentication: 'isolated-mongo-casino-accounts',
-      identityConfigured: identity.configured()
+      identityConfigured: identity.configured(),
+      exchangeOrigin: process.env.EXCHANGE_ORIGIN || ''
     });
     if (!path.startsWith('/api/')) {
       if (request.method !== 'GET' && request.method !== 'HEAD') throw bad(405, 'Method not allowed');
@@ -195,6 +196,7 @@ async function handle(request, response) {
       id: user
     });
     if (request.method === 'GET') {
+      if (path === '/api/wallet/redemptions') return reply(response, 200, (await store.find('withdrawals', { player: user, asset: 'UBT' }, { sort: { created: -1 }, limit: 100 })).map(row => ({ id: row.id, amount: String(row.amount), status: row.status, dueAt: row.dueAt })));
       if (path === '/api/account') {
         const row = await store.one("rounds", {
           "player": user,
