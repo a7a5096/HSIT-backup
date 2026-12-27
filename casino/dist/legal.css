@@ -1,0 +1,19 @@
+body{margin:0;background:#0d1512;color:#dfe3cf;font:16px/1.65 Georgia,serif}
+a{color:#c3d08a}
+.shell{max-width:760px;margin:0 auto;padding:32px 20px 80px}
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;border-bottom:1px solid #2b3a2c;padding-bottom:18px;margin-bottom:28px}
+.brand{font-family:system-ui,sans-serif;font-weight:700;letter-spacing:.14em;text-decoration:none;color:#e8ecd4;font-size:14px}
+.brand span{color:#8fa06a;font-weight:400}
+.top nav{display:flex;gap:16px;font-family:system-ui,sans-serif;font-size:13px}
+.top nav a{text-decoration:none;color:#9fae8b}
+.top nav a.on{color:#e8ecd4;border-bottom:1px solid #8fa06a}
+h1{font-size:30px;line-height:1.2;margin:0 0 6px}
+h2{font-size:19px;margin:34px 0 8px;color:#e8ecd4}
+p,li{color:#c9cfb9}
+.eyebrow{font-family:system-ui,sans-serif;font-size:11px;letter-spacing:.18em;color:#8fa06a;text-transform:uppercase;margin:0 0 10px}
+.meta{display:grid;grid-template-columns:170px 1fr;gap:6px 16px;font-family:system-ui,sans-serif;font-size:13px;background:#131e18;border:1px solid #2b3a2c;border-radius:10px;padding:16px;margin:20px 0}
+.meta dt{color:#8b9a7c}
+.meta dd{margin:0;color:#dfe3cf}
+.note{border-left:3px solid #8fa06a;background:#131e18;padding:12px 16px;margin:18px 0;font-size:14px}
+.stamp{font-family:system-ui,sans-serif;font-size:12px;color:#7f8d72;margin-top:28px;border-top:1px solid #2b3a2c;padding-top:16px}
+.foot{margin-top:40px;font-family:system-ui,sans-serif;font-size:12px;color:#7f8d72}
