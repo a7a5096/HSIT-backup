@@ -63,7 +63,7 @@ test('exact atomic values and malformed amounts', () => {
   assert.equal(atomicAmount('0.000000000000000001', 'ETH'), 1n);
   assert.equal(atomicAmount('9000000000000', 'USDT'), 9000000000000000000n);
   for (const s of ['1e3', '-1', 'NaN', '00.1', '1.0000001', '0']) assert.throws(() => atomicAmount(s, 'USDT'));
-  assert.throws(() => atomicAmount('10', 'UBT'));
+  assert.equal(atomicAmount('10', 'UBT'), 10000000n);
 });
 test('release remains closed without real integration configuration', async () => {
   assert.equal(releaseReadiness({}).ready, false);
