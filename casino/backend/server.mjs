@@ -264,7 +264,8 @@ async function handle(request, response) {
       '/api/rounds/blackjack': async () => await engine.blackjack(user, key, input),
       '/api/account/exclude': async () => await engine.exclude(user, key, input.days),
       '/api/wallet/address': () => payments.depositAddress(user, input.asset),
-      '/api/wallet/withdraw': async () => await payments.requestWithdrawal(user, key, input)
+      '/api/wallet/withdraw': async () => await payments.requestWithdrawal(user, key, input),
+      '/api/wallet/redeem': async () => await payments.requestRedemption(user, key, input)
     };
     if (!actions[path]) throw bad(404, 'Endpoint not found');
     return reply(response, 200, await actions[path]());

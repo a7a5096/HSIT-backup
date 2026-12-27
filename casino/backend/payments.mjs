@@ -2,7 +2,7 @@ import { requireAllowedLocation } from './jurisdiction.mjs';
 import * as bitcoin from 'bitcoinjs-lib';
 import { getAddress } from 'ethers';
 import { randomUUID } from 'node:crypto';
-import { atomicAmount } from './store.mjs';
+import { atomicAmount, ASSETS } from './store.mjs';
 
 const need=(v,m)=>{if(!v)throw Error(m);};
 const txPattern={
@@ -19,6 +19,10 @@ export class Payments {
     this.custody=custody;
     this.blockchair=blockchair;
   }
+  sweepsRate(asset){const key={BTC:'UBT_PER_BTC',ETH:'UBT_PER_ETH',USDT:'UBT_PER_USDT'}[asset];const n=Number(this.env[key]||0);return Number.isInteger(n)&&n>0?BigInt(n):0n;}
+  async mintSweeps(player,units,reference='deposit'){const house=await this.store.account('house','UBT'),target=await this.store.account(player,'UBT'),id=randomUUID();await this.store.insert('fundings',{id,account:house.id,amount:units,chain:'ubt',txid:reference+':'+id,output:'sweeps',confirmations:0,created:Date.now()});await this.store.transfer(house.id,target.id,units,'sweeps-grant',id);return units;}
+  async grantForDeposit(player,asset,amount){const rate=this.sweepsRate(asset),units=rate?(BigInt(amount)*rate)/(10n**BigInt(ASSETS[asset])):0n;return units>0n?this.mintSweeps(player,units):0n;}
+  async requestRedemption(player,key,input){const amount=atomicAmount(input.amount,'UBT');need(['BTC','ETH','USDT'].includes(input.asset),'Unsupported payout asset');need(typeof input.destination==='string'&&!/\s/.test(input.destination),'Invalid destination');if(input.asset!=='BTC')need(/^0x[0-9a-f]{40}$/i.test(input.destination),'Invalid EVM address');return this.engine.idempotent(player,key,{action:'redeem',...input},async()=>{const min=atomicAmount(String(this.env.UBT_MIN_REDEMPTION||'10'),'UBT');need(amount>=min,'Below minimum redemption');const id=randomUUID();await this.store.transfer((await this.store.account(player,'UBT')).id,(await this.store.account(id,'UBT','withdrawal')).id,amount,'redemption-reserve',id);await this.store.insert('withdrawals',{id,player,asset:'UBT',payout_asset:input.asset,amount,destination:input.destination,status:'queued',created:Date.now()});return {id,status:'queued',amount,asset:'UBT',payout_asset:input.asset};});}
 
   async depositAddress(player,asset){
     this.engine.ready();
