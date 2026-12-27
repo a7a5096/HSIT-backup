@@ -7,7 +7,7 @@ import {PlayEngine} from '../backend/play-engine.mjs';
 test('free token outcomes are debited and credited exactly once', async()=>{
  const store=await makeStore(),player='casino:'+randomUUID(),play=new PlayEngine(store);
  await store.insert('players',{id:player},false);
- await store.insert('play_tokens',{player,balance:100n,granted:100n,created:Date.now()},false);
+ await store.insert('play_tokens',{player,balance:100_000_000n,granted:100_000_000n,unitScale:1_000_000n,created:Date.now()},false);
  const cases=[
   ['dice',{threshold:50}],
   ['roulette',{type:'red',number:0}],
