@@ -1,9 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const app={catalog:[],ready:false,game:null,asset:'PLAY',picks:[],active:null,signedIn:false,identityConfigured:false,busy:false};
+const app={catalog:[],ready:false,game:null,asset:'PLAY',picks:[],active:null,signedIn:false,identityConfigured:false,busy:false,redemptions:[],exchangeUrl:''};
 const symbols=['♠','♥','♦','♣','★','7'];
 const fmt=(amount,decimals)=>{const n=BigInt(amount||0),scale=10n**BigInt(decimals);return (n/scale).toString()+'.'+(n%scale).toString().padStart(decimals,'0').replace(/0+$/,'').padEnd(2,'0');};
-const decimals={PLAY:0,BTC:8,ETH:18,USDT:6};
+const decimals={PLAY:0,BTC:8,ETH:18,USDT:6,UBT:6};
 const escape=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svg=content=>'<svg viewBox="0 0 320 180" aria-hidden="true">'+content+'</svg>';
 const text=(x,y,value,size=30,color='#e6e6c9')=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-family="Georgia,serif" font-size="'+size+'">'+value+'</text>';
@@ -99,12 +99,37 @@ async function blackjack(action){
   if(!app.active||app.busy)return;app.busy=true;['hit','stand','double'].forEach(id=>$(id).disabled=true);
   try{const result=await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID());renderResult(result);await loadWallet();}catch(e){$('gameMessage').textContent='Blackjack error: '+e.message;}finally{app.busy=false;['hit','stand'].forEach(id=>$(id).disabled=false);$('double').disabled=!!app.active&&!app.active.canDouble;}
 }
-async function loadWallet(){
-  const balances=[{asset:'USDT'},{asset:'ETH'},{asset:'BTC'},{asset:'UBT'}];let playTokens=null;
-  if(app.signedIn){try{const data=await api('/api/account');for(const b of data.balances)Object.assign(balances.find(x=>x.asset===b.asset),b);playTokens=data.playTokens;}catch(e){$('walletMessage').textContent=e.message;}}
-  $('balances').innerHTML=(playTokens===null?'':'<div class="wallet-asset"><h3>PLAY tokens</h3><strong>'+escape(playTokens)+'</strong><p>Free · No cash value · Not withdrawable</p></div>')+balances.map(b=>'<div class="wallet-asset"><h3>'+b.asset+'</h3><strong>'+(b.atomic===undefined?'—':escape(fmt(b.atomic,b.decimals)))+'</strong><p>'+({USDT:'Ethereum · ERC20',ETH:'Ethereum',BTC:'Bitcoin',UBT:'Internal sweeps unit'})[b.asset]+'</p></div>').join('');
-  $('deposit').disabled=!app.ready||!app.signedIn;$('withdraw').disabled=!app.ready||!app.signedIn;
+const dueLabel=due=>{
+  const left=Number(due)-Date.now();
+  if(!Number.isFinite(left)||!Number(due))return 'Target pending review';
+  if(left<=0)return 'Target reached';
+  const hours=Math.floor(left/3600000),minutes=Math.floor(left%3600000/60000);
+  return 'Target in '+hours+'h '+String(minutes).padStart(2,'0')+'m';
+};
+function renderRedemptions(){
+  if(!$('redemptionRows'))return;
+  const rows=app.redemptions||[];
+  $('redemptionRows').innerHTML=rows.length?rows.map(r=>'<div class="activity-row"><span>'+escape(fmt(r.amount,6))+' UBT</span><span>'+escape(r.status)+'</span><span data-due="'+Number(r.dueAt||0)+'">'+escape(dueLabel(r.dueAt))+'</span></div>').join(''):'<p class="muted">No redemptions yet.</p>';
 }
+async function loadRedemptions(){
+  if(!app.signedIn)return;
+  try{app.redemptions=await api('/api/wallet/redemptions');}catch{app.redemptions=app.redemptions||[];}
+  renderRedemptions();
+}
+if(typeof setInterval==='function')setInterval(()=>{if(!app.signedIn)return;document.querySelectorAll('[data-due]').forEach(el=>{el.textContent=dueLabel(Number(el.dataset.due));});},60000);
+async function loadWallet(){
+  const balances=['UBT','USDT','ETH','BTC'].map(asset=>({asset}));let playTokens=null,exchangeBalance=null;
+  if(app.signedIn){try{const data=await api('/api/account');for(const b of data.balances){const row=balances.find(x=>x.asset===b.asset);if(row)Object.assign(row,b);}playTokens=data.playTokens;exchangeBalance=data.exchangeBalance;}catch(e){$('walletMessage').textContent=e.message;}}
+  const cards=balances.map(b=>'<div class="wallet-asset"><h3>'+b.asset+'</h3><strong>'+(b.atomic===undefined?'—':escape(fmt(b.atomic,b.decimals)))+'</strong><p>'+({USDT:'Ethereum · ERC20',ETH:'Ethereum',BTC:'Bitcoin',UBT:'Internal unit'})[b.asset]+'</p></div>');
+  if(playTokens!==null)cards.push('<div class="wallet-asset"><h3>PLAY</h3><strong>'+escape(playTokens)+'</strong><p>Free tokens · Not withdrawable</p></div>');
+  if(exchangeBalance!==null)cards.push('<div class="wallet-asset"><h3>UBT · provider</h3><strong>'+escape(fmt(exchangeBalance,6))+'</strong><p>Credited for payout'+(app.exchangeUrl?' <a class="card-link" href="'+escape(app.exchangeUrl)+'" rel="noopener">Open ↗</a>':'')+'</p></div>');
+  $('balances').innerHTML=cards.join('');
+  $('deposit').disabled=!app.ready||!app.signedIn;
+  $('withdraw').disabled=!app.ready||!app.signedIn;
+  if($('redeem'))$('redeem').disabled=!app.ready||!app.signedIn;
+  if(app.signedIn)loadRedemptions();
+}
+
 async function loadHistory(){
   if(!app.signedIn)return;try{const rounds=await api('/api/history');$('historyMessage').textContent=rounds.length?'Settled rounds':'No settled rounds.';$('historyRows').innerHTML=rounds.map(r=>'<div class="activity-row"><span>'+escape(r.game)+'</span><span>'+fmt(r.stake,decimals[r.asset])+' '+escape(r.asset)+'</span><span>Return '+fmt(r.payout,decimals[r.asset])+'</span></div>').join('');}catch(e){$('historyMessage').textContent=e.message;}
 }
@@ -153,15 +178,44 @@ $('registerForm').addEventListener('submit',async e=>{
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('/api/session/login',{email:$('email').value,password:$('password').value});app.signedIn=true;$('login').textContent='Sign out';$('loginDialog').close();$('exclude').disabled=false;loadWallet();notify('Signed in.');await ensureSkill();}catch(e){$('loginMessage').textContent=e.message;}finally{$('password').value='';button.disabled=false;}});
 $('deposit').onclick=async()=>{try{const result=await api('/api/wallet/address',{asset:$('walletAsset').value});$('walletMessage').textContent=result.address+' · '+result.chain;}catch(e){$('walletMessage').textContent=e.message;}};
 $('withdraw').onclick=async()=>{try{const result=await api('/api/wallet/withdraw',{asset:$('walletAsset').value,amount:$('withdrawAmount').value,destination:$('destination').value},crypto.randomUUID());$('walletMessage').textContent='Withdrawal '+result.id+' is '+result.status+'.';loadWallet();}catch(e){$('walletMessage').textContent=e.message;}};
-if($('redeem'))$('redeem').onclick=async()=>{try{const result=await api('/api/wallet/redeem',{amount:$('redeemAmount').value},crypto.randomUUID());$('redeemMessage').textContent='Redemption '+result.id+' queued. Target: up to 48 Curaçao business hours.';loadWallet();}catch(e){$('redeemMessage').textContent=e.message;}};
+if($('redeem'))$('redeem').onclick=async()=>{
+  if(app.busy)return;app.busy=true;$('redeem').disabled=true;
+  try{
+    const result=await api('/api/wallet/redeem',{amount:$('redeemAmount').value},crypto.randomUUID());
+    app.redemptions=[result].concat(app.redemptions||[]);renderRedemptions();
+    $('redeemMessage').textContent='Request '+result.id+' queued.';
+    $('redeemAmount').value='';loadWallet();
+  }catch(e){$('redeemMessage').textContent=e.message;}
+  finally{app.busy=false;$('redeem').disabled=!app.ready||!app.signedIn;}
+};
 $('exclude').onclick=async()=>{try{await api('/api/account/exclude',{days:Number($('exclusionDays').value)},crypto.randomUUID());$('excludeMessage').textContent='Self-exclusion applied.';}catch(e){$('excludeMessage').textContent=e.message;}};
+const RELEASE_CHECKS=[
+  ['LICENSE_ID','Operator reference'],
+  ['LICENSE_JURISDICTION','Operator jurisdiction'],
+  ['GAME_CERTIFICATION_REFERENCE','Game and RNG certification'],
+  ['SECURITY_AUDIT_REFERENCE','Security review'],
+  ['SEED_ENCRYPTION_KEY','Seed key'],
+  ['WALLET_KEY_ENCRYPTION_KEY','Wallet key'],
+  ['OPERATIONS_TOKEN','Operator token'],
+  ['PUBLIC_ORIGIN','Origin pinned'],
+  ['ALLOWED_PLAYER_COUNTRIES','Country list'],
+  ['MANUAL_VERIFICATION_POLICY_REFERENCE','Verification reference'],
+  ['WALLET_RECONCILIATION_REFERENCE','Reconciliation reference'],
+  ['SETTLEMENT_MODE_BLOCKCHAIR_MANUAL','Settlement mode'],
+  ['LAUNCH_APPROVED','Launch']
+];
+function renderReadiness(status){
+  const missing=new Set(Array.isArray(status.missing)?status.missing:[]);
+  $('releaseList').innerHTML=RELEASE_CHECKS.map(([key,label])=>'<div class="release-row"><span>'+escape(label)+'</span><span class="'+(missing.has(key)?'pending':'set')+'">'+(missing.has(key)?'Pending':'Set')+'</span></div>').join('');
+  const pill=typeof document.querySelector==='function'?document.querySelector('.status-pill'):null;
+  if(pill){pill.classList.toggle('open',status.ready===true);pill.innerHTML='<span></span> '+(status.ready===true?'Open':'Launch pending');}
+}
+
 async function initialize(){
-  const config=await fetch('/catalog.json').then(r=>r.json());app.catalog=config.catalog;app.plinko=config.plinko;app.plinkoDenom=config.plinkoDenom;games();loadWallet();
-  const labels=['Licence & operator authorization','Game and RNG certification','Wallet custody and blockchain settlement','Identity bridge and account migration','KYC, age, geolocation and AML controls','Security audit and penetration test','Limits, exclusions and complaints handling','Database backup and disaster recovery','Production load and end-to-end settlement testing'];
-  $('releaseList').innerHTML=labels.map(label=>'<div class="release-row"><span>'+escape(label)+'</span><span>Pending verification</span></div>').join('');
+  const config=await fetch('/catalog.json').then(r=>r.json());app.catalog=config.catalog;app.plinko=config.plinko;app.plinkoDenom=config.plinkoDenom;games();
   $('clientSeed').value=crypto.randomUUID();
   sessionStorage.removeItem('hsit-casino-token');
-  try{const status=await api('/api/status.json');app.ready=status.ready===true;app.identityConfigured=status.identityConfigured===true;}catch{app.ready=false;}
+  try{const status=await api('/api/status.json');app.ready=status.ready===true;app.identityConfigured=status.identityConfigured===true;app.exchangeUrl=status.exchangeOrigin||'';renderReadiness(status);}catch{app.ready=false;renderReadiness({missing:[]});}
   if(app.identityConfigured){try{await api('/api/session');app.signedIn=true;}catch{}}
   $('login').disabled=!app.identityConfigured;
   if(!app.identityConfigured)$('login').textContent='Sign in unavailable';
@@ -174,5 +228,6 @@ async function initialize(){
     }catch{}
   }
   if(app.signedIn)$('login').textContent='Sign out';
+  loadWallet();
 }
 initialize().catch(()=>{$('games').textContent='Game catalog could not load. Please reload.';});

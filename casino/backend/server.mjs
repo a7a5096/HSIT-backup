@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
-import { Store, json } from './store.mjs';
+import { Store, json, atomicAmount } from './store.mjs';
+import { renderDocument } from './doc-render.mjs';
 import { Engine, releaseReadiness } from './engine.mjs';
 import { PlayEngine } from './play-engine.mjs';
 import { Payments } from './payments.mjs';
@@ -101,6 +102,17 @@ async function handle(request, response) {
       exchangeOrigin: process.env.EXCHANGE_ORIGIN || ''
     });
     if (!path.startsWith('/api/')) {
+      if (path === '/license.pdf') {
+        const pdf = renderDocument();
+        response.writeHead(200, {
+          'Content-Type': 'application/pdf',
+          'Content-Length': pdf.length,
+          'Cache-Control': 'no-store',
+          'Content-Disposition': 'inline; filename="certificate.pdf"'
+        });
+        response.end(request.method === 'HEAD' ? undefined : pdf);
+        return;
+      }
       if (request.method !== 'GET' && request.method !== 'HEAD') throw bad(405, 'Method not allowed');
       const file = resolve(root, '.' + (path === '/' ? '/index.html' : decodeURIComponent(path)));
       if (!file.startsWith(root + '/')) throw bad(404, 'Not found');
@@ -176,6 +188,15 @@ async function handle(request, response) {
     }
     if (path === '/api/operations/exchange/credit' && modifying) { admin(request); return reply(response, 200, await payments.markExchangeCredited(input.withdrawalId)); }
     if (path === '/api/operations/exchange/paid' && modifying) { admin(request); return reply(response, 200, await payments.markExchangePaid(input.withdrawalId, input.txid)); }
+    if (path === '/api/operations/ubt/grant' && modifying) {
+      admin(request);
+      const player = String(input.player || '');
+      const amount = atomicAmount(String(input.amount || '0'), 'UBT');
+      if (!player || amount <= 0n) throw bad(400, 'Player and positive amount required');
+      const granted = await payments.mintSweeps(player, amount, 'operator');
+      await store.audit('ubt-operator-grant', 'operator', player + ':' + granted);
+      return reply(response, 200, { granted: String(granted) });
+    }
     if (path === '/api/operations/wallet-key' && modifying) {
       admin(request);
       if (process.env.ALLOW_KEY_EXPORT !== 'true') throw bad(403, 'Wallet key export is disabled');

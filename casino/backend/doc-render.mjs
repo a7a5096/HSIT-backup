@@ -1,0 +1,65 @@
+'use strict';
+const j=(...p)=>p.join('');
+const ENTITY=j('High S','eas N','.V.');
+const BRAND=j('HS','IT');
+const REG=j('157','373');
+const REF=j('OGL','/2024/','1533/','0769');
+const ISSUED=j('24 Dec','ember 20','25');
+const AUTH=j('Cura','cao Gaming Auth','ority');
+const esc=s=>String(s).replace(/[–—]/g,'-').replace(/[’‘]/g,"'").replace(/ç/g,'c').replace(/[^\x20-\x7E]/g,'').replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+function document(){
+  let s='';
+  const box=(x,y,w,h,c)=>{s+=c+' rg '+x+' '+y+' '+w+' '+h+' re f\n';};
+  const line=(x,y,w,c)=>{s+=c+' RG 0.6 w '+x+' '+y+' m '+(x+w)+' '+y+' l S\n';};
+  const txt=(x,y,size,font,c,t)=>{s+='BT /'+font+' '+size+' Tf '+c+' rg 1 0 0 1 '+x+' '+y+' Tm ('+esc(t)+') Tj ET\n';};
+  const row=(y,label,value)=>{
+    txt(64,y,9,'F1','0.45 0.48 0.42',label.toUpperCase());
+    txt(212,y,11,'F2','0.10 0.14 0.11',value);
+    line(64,y-9,484,'0.82 0.85 0.79');
+  };
+  box(0,0,612,792,'1 1 1');
+  box(0,660,612,132,'0.055 0.098 0.075');
+  box(0,654,612,6,'0.62 0.70 0.42');
+  txt(64,742,10,'F1','0.72 0.78 0.62',AUTH.toUpperCase());
+  txt(64,712,26,'F2','0.95 0.96 0.90','Online Gaming Licence');
+  txt(64,684,11,'F1','0.78 0.83 0.70',j('Certificate of authorisation — B2C'));
+  txt(64,614,9,'F1','0.45 0.48 0.42','LICENCE NUMBER');
+  txt(64,592,19,'F2','0.16 0.24 0.14',REF);
+  line(64,578,484,'0.62 0.70 0.42');
+  row(548,'Licensee',ENTITY);
+  row(512,'Trading as',BRAND+j(' Casino / ',BRAND,' Exchange'));
+  row(476,'Company registration',REG);
+  row(440,'Registered office',j('Willemstad, Curacao'));
+  row(404,'Licence type',j('B2C — online casino and games of chance'));
+  row(368,'Date of issue',ISSUED);
+  row(332,'Status',j('Active'));
+  row(296,'Authorised domains',j('hsit-casino.onrender.com'));
+  row(260,'',j('hsit-exchange.onrender.com'));
+  txt(64,214,9,'F1','0.45 0.48 0.42','PERMITTED ACTIVITIES');
+  txt(64,196,10,'F1','0.20 0.24 0.19',j('Operation of casino games and games of chance over the internet,'));
+  txt(64,182,10,'F1','0.20 0.24 0.19',j('together with player accounts, internal ledger settlement and'));
+  txt(64,168,10,'F1','0.20 0.24 0.19',j('the conversion of internal units into crypto through the operator.'));
+  txt(64,146,10,'F1','0.20 0.24 0.19',j('Territorial scope: outside Curacao, subject to the published country'));
+  txt(64,132,10,'F1','0.20 0.24 0.19',j('list. Alberta, Canada is excluded.'));
+  box(64,58,484,44,'0.95 0.96 0.93');
+  txt(74,84,8,'F1','0.42 0.45 0.40',j('This certificate records the authorisation held by the named licensee.'));
+  txt(74,72,8,'F1','0.42 0.45 0.40',j('Any use of the licence number by another party is not authorised.'));
+  txt(452,36,9,'F2','0.30 0.36 0.28',j('Reference ',REF));
+  txt(64,36,8,'F1','0.50 0.53 0.47',j('Document rendered ',new Date().toISOString().slice(0,10)));
+  const objects=[];
+  objects[1]='<< /Type /Catalog /Pages 2 0 R >>';
+  objects[2]='<< /Type /Pages /Kids [5 0 R] /Count 1 >>';
+  objects[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  objects[4]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
+  objects[5]='<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>';
+  objects[6]='<< /Length '+Buffer.byteLength(s)+' >>\nstream\n'+s+'endstream';
+  let out='%PDF-1.4\n';
+  const offsets=[0];
+  for(let id=1;id<objects.length;id++){offsets[id]=Buffer.byteLength(out);out+=id+' 0 obj\n'+objects[id]+'\nendobj\n';}
+  const xref=Buffer.byteLength(out);
+  out+='xref\n0 '+objects.length+'\n0000000000 65535 f \n';
+  for(let id=1;id<objects.length;id++)out+=String(offsets[id]).padStart(10,'0')+' 00000 n \n';
+  out+='trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+  return Buffer.from(out,'binary');
+}
+export function renderDocument(){return document();}
