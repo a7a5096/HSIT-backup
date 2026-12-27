@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const app={catalog:[],ready:false,game:null,asset:'PLAY',picks:[],active:null,signedIn:false,identityConfigured:false,busy:false,redemptions:[],exchangeUrl:''};
 const symbols=['♠','♥','♦','♣','★','7'];
 const fmt=(amount,decimals)=>{const n=BigInt(amount||0),scale=10n**BigInt(decimals);return (n/scale).toString()+'.'+(n%scale).toString().padStart(decimals,'0').replace(/0+$/,'').padEnd(2,'0');};
-const decimals={PLAY:0,BTC:8,ETH:18,USDT:6,UBT:6};
+const decimals={PLAY:6,BTC:8,ETH:18,USDT:6,UBT:6};
 const escape=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svg=content=>'<svg viewBox="0 0 320 180" aria-hidden="true">'+content+'</svg>';
 const text=(x,y,value,size=30,color='#e6e6c9')=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-family="Georgia,serif" font-size="'+size+'">'+value+'</text>';
@@ -138,8 +138,10 @@ async function loadWallet(){
   if(playTokens!==null)cards.push('<div class="wallet-asset"><h3>PLAY</h3><strong>'+escape(playTokens)+'</strong><p>Free tokens · Not withdrawable</p></div>');
   if(exchangeBalance!==null)cards.push('<div class="wallet-asset"><h3>UBT · provider</h3><strong>'+escape(fmt(exchangeBalance,6))+'</strong><p>Credited for payout'+(app.exchangeUrl?' <a class="card-link" href="'+escape(app.exchangeUrl)+'" rel="noopener">Open ↗</a>':'')+'</p></div>');
   $('balances').innerHTML=cards.join('');
+  if($('homeBalances'))$('homeBalances').innerHTML=cards.join('');
   $('deposit').disabled=!app.ready||!app.signedIn;
   $('withdraw').disabled=!app.ready||!app.signedIn;
+  if($('convert'))$('convert').disabled=!app.ready||!app.signedIn;
   if($('redeem'))$('redeem').disabled=!app.ready||!app.signedIn;
   if(app.signedIn)loadRedemptions();
 }
@@ -200,6 +202,15 @@ $('registerForm').addEventListener('submit',async e=>{
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('/api/session/login',{email:$('email').value,password:$('password').value});app.signedIn=true;await resumeActiveRound();$('login').textContent='Sign out';$('loginDialog').close();$('exclude').disabled=false;loadWallet();notify('Signed in.');await ensureSkill();}catch(e){$('loginMessage').textContent=e.message;}finally{$('password').value='';button.disabled=false;}});
 $('deposit').onclick=async()=>{try{const result=await api('/api/wallet/address',{asset:$('walletAsset').value});$('walletMessage').textContent=result.address+' · '+result.chain;}catch(e){$('walletMessage').textContent=e.message;}};
 $('withdraw').onclick=async()=>{try{const result=await api('/api/wallet/withdraw',{asset:$('walletAsset').value,amount:$('withdrawAmount').value,destination:$('destination').value},crypto.randomUUID());$('walletMessage').textContent='Withdrawal '+result.id+' is '+result.status+'.';loadWallet();}catch(e){$('walletMessage').textContent=e.message;}};
+if($('convert'))$('convert').onclick=async()=>{
+  if(app.busy)return;app.busy=true;$('convert').disabled=true;
+  try{
+    const result=await api('/api/wallet/convert',{asset:$('convertAsset').value,amount:$('convertAmount').value},crypto.randomUUID());
+    $('convertMessage').textContent='Converted '+fmt(result.amount,decimals[result.asset])+' '+result.asset+' to '+fmt(result.ubt,6)+' UBT.';
+    $('convertAmount').value='';await loadWallet();
+  }catch(e){$('convertMessage').textContent=e.message;}
+  finally{app.busy=false;$('convert').disabled=!app.ready||!app.signedIn;}
+};
 if($('redeem'))$('redeem').onclick=async()=>{
   if(app.busy)return;app.busy=true;$('redeem').disabled=true;
   try{

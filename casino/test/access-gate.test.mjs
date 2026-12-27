@@ -10,7 +10,8 @@ test('public registration requires no invite and skill test gates play state', a
   const another=await identity.register({email:'b@example.invalid',username:'beta',password:'correct-horse-battery-staple'});
   assert.notEqual(session.profile.id, another.profile.id);
   const tokens=await store.one('play_tokens',{player:session.profile.id},{});
-  assert.equal(tokens.balance,100n);
+  assert.equal(tokens.balance,100_000_000n);
+  assert.equal(tokens.unitScale,1_000_000n);
   assert.equal((await store.find('play_tokens',{player:session.profile.id},{})).length,1);
   const player=await store.one('players',{id:session.profile.id},{});
   assert.equal(player.skill_verified_at,0n);

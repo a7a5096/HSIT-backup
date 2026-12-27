@@ -9,7 +9,7 @@
   const fortune = [...Array(16).fill(0),...Array(8).fill(1),...Array(4).fill(2),3,3,4,5];
   const weights = [1000,120,30,12,6,3,2,3,6,12,30,120,1000];
   const plinkoDenom = weights.reduce((sum,w,i)=>{let c=1;for(let j=1;j<=i;j++)c=c*(13-j)/j;return sum+w*c;},0)*100;
-  const precision = {PLAY:0,BTC:8,ETH:18,USDT:6};
+  const precision = {PLAY:6,BTC:8,ETH:18,USDT:6,UBT:6};
   let previous = null;
   let animations = [];
   const stylesUrl = '/game-motion.css?v=2';

@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 
 const COOKIE = '__Host-hsit_session';
+const PLAY_SCALE = 1_000_000n;
+const STARTING_PLAY = 100n * PLAY_SCALE;
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -19,7 +21,7 @@ export class FreshIdentity {
     const expires = now + 3600000;
     await this.store.transaction(async () => {
       await this.store.insert('players', {id: user.id}, true);
-      if (!(await this.store.one('play_tokens',{player:user.id},{}))) await this.store.insert('play_tokens',{player:user.id,balance:100n,granted:100n,created:now},false);
+      if (!(await this.store.one('play_tokens',{player:user.id},{}))) await this.store.insert('play_tokens',{player:user.id,balance:STARTING_PLAY,granted:STARTING_PLAY,unitScale:PLAY_SCALE,created:now},false);
       await this.store.update('players',{id:user.id},{$set:{session_expires:expires}});
       await this.store.remove('sessions', {expires: {$lte: now}});
       await this.store.insert('sessions', {hash: hashToken(token), player: user.id, expires, created: now}, false);
@@ -50,7 +52,7 @@ export class FreshIdentity {
         await this.store.insert('casino_users', {
           id, email, username, passwordHash, created: this.clock(), status: 'unverified'
         }, false);
-        await this.store.insert('play_tokens', {player:id, balance:100n, granted:100n, created:this.clock()}, false);
+        await this.store.insert('play_tokens', {player:id, balance:STARTING_PLAY, granted:STARTING_PLAY, unitScale:PLAY_SCALE, created:this.clock()}, false);
         await this.store.audit('account-created', id, 'public-registration-casino-account');
       });
     } catch (error) {

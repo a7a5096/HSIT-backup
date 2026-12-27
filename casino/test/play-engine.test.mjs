@@ -20,7 +20,7 @@ test('free token outcomes are debited and credited exactly once', async()=>{
    const before=(await store.one('play_tokens',{player},{})).balance;
    const result=await play.play(player,key,input);
    const after=(await store.one('play_tokens',{player},{})).balance;
-   assert.equal(after,before-1n+BigInt(result.payout),game);
+   assert.equal(after,before-1_000_000n+BigInt(result.payout),game);
    assert.deepEqual(await play.play(player,key,input),result,'retry is idempotent: '+game);
    assert.equal((await store.one('play_tokens',{player},{})).balance,after);
  }

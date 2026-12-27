@@ -95,12 +95,12 @@ test('blackjack animates only new cards and dealer reveal; no active settlement'
 });
 test('reduced motion immediately shows exact atomic amounts in every currency',()=>{
   const {stage,fx}=harness(true);
-  for(const [asset,value,expected] of [['PLAY','100','100 PLAY'],['BTC','1','0.00000001 BTC'],['ETH','1','0.000000000000000001 ETH'],['USDT','1000001','1.000001 USDT']]){
+  for(const [asset,value,expected] of [['PLAY','100000000','100 PLAY'],['UBT','1000001','1.000001 UBT'],['BTC','1','0.00000001 BTC'],['ETH','1','0.000000000000000001 ETH'],['USDT','1000001','1.000001 USDT']]){
     fx.render('dice',settled({roll:2,threshold:50},{asset,payout:value}));
     assert.ok(texts(stage).includes(expected));
     assert.equal(visit(stage,n=>n.animation).length,0);
   }
-  fx.render('blackjack',settled({player:[0,12],dealer:[4,6],playerValue:21,dealerValue:12,doubled:true},{stake:'5',payout:'20'}));
+  fx.render('blackjack',settled({player:[0,12],dealer:[4,6],playerValue:21,dealerValue:12,doubled:true},{stake:'5000000',payout:'20000000'}));
   assert.match(texts(stage),/Total stake 10 PLAY/);
 });
 test('new results cancel animations from the previous scene',()=>{

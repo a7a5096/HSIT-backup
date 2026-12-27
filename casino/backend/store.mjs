@@ -17,7 +17,7 @@ const immutable=new Set(['transfers','fundings','outflows','audit']);
 const defaults={
  accounts:{balance:0n},players:{kyc:'pending',age_verified:0n,skill_verified_at:0n,jurisdiction:null,aml:'pending',excluded_until:0n,daily_loss_limit:0n,daily_wager_limit:0n,maximum_stake:0n,session_expires:0n},
  limits:{daily_loss_limit:0n,daily_wager_limit:0n,maximum_stake:0n},activity:{wager:0n,loss:0n,at_risk:0n},rounds:{step:0n,status:'prepared'},
- round_wagers:{},play_rounds:{stake:0n},play_tokens:{balance:0n,granted:0n},casino_users:{},invites:{},skill_challenges:{},wallet_keys:{},requests:{},audit:{},withdrawals:{},deposits:{credited:0n},addresses:{},fundings:{},outflows:{},transfers:{},sessions:{},locks:{}
+ round_wagers:{},play_rounds:{},play_tokens:{balance:0n,granted:0n},casino_users:{},invites:{},skill_challenges:{},wallet_keys:{},requests:{},audit:{},withdrawals:{},deposits:{credited:0n},addresses:{},fundings:{},outflows:{},transfers:{},sessions:{},locks:{}
 };
 const unique={play_rounds:[['id'],['player','key']],play_tokens:[['player']],casino_users:[['id'],['email'],['username']],invites:[['id'],['code_hash']],skill_challenges:[['id']],wallet_keys:[['id'],['player','chain'],['chain','address']],accounts:[['id'],['owner','asset','bucket']],players:[['id']],limits:[['player','asset']],activity:[['player','asset','day']],round_wagers:[['round_id','day']],rounds:[['id']],requests:[['player','key']],withdrawals:[['id']],deposits:[['id'],['chain','txid','player','asset']],addresses:[['id'],['chain','address','asset'],['player','asset']],fundings:[['id'],['chain','txid','output']],outflows:[['id'],['provider_reference']],transfers:[['id']],sessions:[['hash']],audit:[['id']]};
 function encode(v){

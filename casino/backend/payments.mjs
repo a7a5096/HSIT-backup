@@ -22,7 +22,28 @@ export class Payments {
   }
   sweepsRate(asset){const key={BTC:'UBT_PER_BTC',ETH:'UBT_PER_ETH',USDT:'UBT_PER_USDT'}[asset];const n=Number(this.env[key]||0);return Number.isInteger(n)&&n>0?BigInt(n):0n;}
   async mintSweeps(player,units,reference='deposit'){const house=await this.store.account('house','UBT'),target=await this.store.account(player,'UBT'),id=randomUUID();await this.store.insert('fundings',{id,account:house.id,amount:units,chain:'ubt',txid:reference+':'+id,output:'sweeps',confirmations:0,created:Date.now()});await this.store.transfer(house.id,target.id,units,'sweeps-grant',id);return units;}
-  async grantForDeposit(player,asset,amount){const rate=this.sweepsRate(asset),units=rate?(BigInt(amount)*rate)/(10n**BigInt(ASSETS[asset])):0n;return units>0n?this.mintSweeps(player,units):0n;}
+  async grantForDeposit(player,asset,amount){const rate=this.sweepsRate(asset),units=rate?(BigInt(amount)*rate*1_000_000n)/(10n**BigInt(ASSETS[asset])):0n;return units>0n?this.mintSweeps(player,units):0n;}
+  async convertToUBT(player,key,input){
+    this.engine.ready();
+    need(['BTC','ETH','USDT'].includes(input.asset),'Choose BTC, ETH or USDT to convert');
+    const amount=atomicAmount(input.amount,input.asset),rate=this.sweepsRate(input.asset);
+    need(rate>0n,'Conversion rate is not configured');
+    const ubt=amount*rate*1_000_000n/(10n**BigInt(ASSETS[input.asset]));
+    need(ubt>0n,'Amount is below the minimum conversion precision');
+    return this.engine.idempotent(player,key,{action:'convert-to-ubt',...input},async()=>{
+      const p=await this.store.one('players',{id:player},{});
+      need(p?.kyc==='approved'&&p?.aml==='approved'&&p?.age_verified===1n,'Verification required before conversion');
+      need((p?.skill_verified_at||0n)>0n,'Skill-testing question must be completed before conversion');
+      requireAllowedLocation(p,this.env);
+      need(p.excluded_until<BigInt(Date.now()),'Self-excluded accounts cannot convert funds');
+      need(p.session_expires>BigInt(Date.now()),'Session time limit reached');
+      const id=randomUUID();
+      await this.store.transfer((await this.store.account(player,input.asset)).id,(await this.store.account('house',input.asset)).id,amount,'crypto-to-ubt',id);
+      await this.store.transfer((await this.store.account('house','UBT')).id,(await this.store.account(player,'UBT')).id,ubt,'crypto-backed-ubt',id);
+      await this.store.audit('crypto-converted-to-ubt',player,id);
+      return {id,asset:input.asset,amount:String(amount),ubt:String(ubt),rate:String(rate)};
+    });
+  }
   async requestRedemption(player,key,input){const amount=atomicAmount(input.amount,'UBT');return this.engine.idempotent(player,key,{action:'redeem',...input},async()=>{const min=atomicAmount(String(this.env.UBT_MIN_REDEMPTION||'10'),'UBT');need(amount>=min,'Below minimum redemption');const id=randomUUID(),dueAt=addBusinessHours(Date.now(),Number(this.env.REDEMPTION_BUSINESS_HOURS||48));await this.store.transfer((await this.store.account(player,'UBT')).id,(await this.store.account(id,'UBT','withdrawal')).id,amount,'redemption-reserve',id);await this.store.insert('withdrawals',{id,player,asset:'UBT',amount,status:'queued',stage:'casino',dueAt,created:Date.now()});return {id,status:'queued',amount,dueAt};});}
   async markExchangeCredited(id){const w=await this.store.one('withdrawals',{id,status:'queued',stage:'casino'},{});need(w,'Redemption is not awaiting exchange credit');return this.store.transaction(async()=>{const reserve=await this.store.account(id,'UBT','withdrawal'),exchange=await this.store.account('exchange:'+w.player,'UBT');await this.store.transfer(reserve.id,exchange.id,w.amount,'casino-to-exchange',id);await this.store.update('withdrawals',{id,status:'queued'},{$set:{status:'awaiting_exchange',stage:'exchange',credited_at:Date.now()}});return {id,status:'awaiting_exchange'};});}
   async exchangeRedeem(player,key,input){const amount=atomicAmount(input.amount,'UBT');need(['BTC','ETH','USDT'].includes(input.asset),'Unsupported payout asset');need(typeof input.destination==='string'&&!/\s/.test(input.destination),'Invalid destination');if(input.asset!=='BTC')need(/^0x[0-9a-f]{40}$/i.test(input.destination),'Invalid EVM address');return this.engine.idempotent(player,key,{action:'exchange-redeem',...input},async()=>{const source=await this.store.account('exchange:'+player,'UBT'),id=randomUUID();need(source.balance>=amount,'Insufficient exchange balance');await this.store.transfer(source.id,(await this.store.account(id,'UBT','withdrawal')).id,amount,'exchange-payout-reserve',id);await this.store.insert('withdrawals',{id,player,asset:'UBT',payout_asset:input.asset,amount,destination:input.destination,status:'payout_queued',stage:'exchange',dueAt:addBusinessHours(Date.now(),Number(this.env.REDEMPTION_BUSINESS_HOURS||48)),created:Date.now()});return {id,status:'payout_queued'};});}
