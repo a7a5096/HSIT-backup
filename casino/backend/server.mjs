@@ -66,6 +66,19 @@ async function handle(request, response) {
   response.setHeader('Referrer-Policy', 'no-referrer');
   response.setHeader('X-Frame-Options', 'DENY');
   response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  const requestOrigin = request.headers.origin;
+  if (requestOrigin && origins.has(requestOrigin)) {
+    response.setHeader('Access-Control-Allow-Origin', requestOrigin);
+    response.setHeader('Access-Control-Allow-Credentials', 'true');
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-hsit-request, Idempotency-Key, Authorization');
+    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    response.setHeader('Vary', 'Origin');
+  }
+  if (request.method === 'OPTIONS') {
+    if (!requestOrigin || !origins.has(requestOrigin)) throw bad(403, 'Origin not allowed');
+    response.writeHead(204);
+    return response.end();
+  }
   try {
     limit(request);
     const url = new URL(request.url, 'http://localhost'),
@@ -161,6 +174,8 @@ async function handle(request, response) {
       admin(request);
       return reply(response, 200, await payments.cancelWithdrawal(input.withdrawalId));
     }
+    if (path === '/api/operations/exchange/credit' && modifying) { admin(request); return reply(response, 200, await payments.markExchangeCredited(input.withdrawalId)); }
+    if (path === '/api/operations/exchange/paid' && modifying) { admin(request); return reply(response, 200, await payments.markExchangePaid(input.withdrawalId, input.txid)); }
     if (path === '/api/operations/wallet-key' && modifying) {
       admin(request);
       if (process.env.ALLOW_KEY_EXPORT !== 'true') throw bad(403, 'Wallet key export is disabled');
@@ -174,7 +189,7 @@ async function handle(request, response) {
       await store.insert('players',{id:player},true);
       await store.update('players',{id:player},{$set:{kyc:'approved',aml:'approved',age_verified:1n,...location,session_expires:Date.now()+Number(input.sessionMinutes||60)*60000,verification_reference:input.evidenceReference}});
       const supplied=input.limits||{};
-      for (const asset of ['BTC','ETH','USDT']) {
+      for (const asset of ['BTC','ETH','USDT','UBT']) {
         const x=supplied[asset]; if(!x) continue;
         const parse=v=>BigInt(String(v));
         const row={player,asset,daily_loss_limit:parse(x.dailyLoss),daily_wager_limit:parse(x.dailyWager),maximum_stake:parse(x.maximumStake)};
@@ -196,6 +211,10 @@ async function handle(request, response) {
       id: user
     });
     if (request.method === 'GET') {
+      if (path === '/api/exchange/balance') {
+        const rows = await store.find('withdrawals', { player: user, stage: 'exchange' }, { sort: { created: -1 }, limit: 100 });
+        return reply(response, 200, { balance: String((await store.account('exchange:' + user, 'UBT')).balance), rows: rows.map(row => ({ id: row.id, amount: String(row.amount), asset: row.payout_asset || null, status: row.status, txid: row.txid || null, created: row.created })) });
+      }
       if (path === '/api/wallet/redemptions') return reply(response, 200, (await store.find('withdrawals', { player: user, asset: 'UBT' }, { sort: { created: -1 }, limit: 100 })).map(row => ({ id: row.id, amount: String(row.amount), status: row.status, dueAt: row.dueAt })));
       if (path === '/api/account') {
         const row = await store.one("rounds", {
@@ -215,6 +234,7 @@ async function handle(request, response) {
         return reply(response, 200, {
           balances: await engine.balances(user),
           playTokens: String((await store.one('play_tokens',{player:user},{}))?.balance ?? 0n),
+          exchangeBalance: String((await store.account('exchange:'+user,'UBT')).balance),
           active,
           limits: await store.find("limits", {
             "player": user
@@ -271,6 +291,7 @@ async function handle(request, response) {
       '/api/wallet/address': () => payments.depositAddress(user, input.asset),
       '/api/wallet/withdraw': async () => await payments.requestWithdrawal(user, key, input),
       '/api/wallet/redeem': async () => await payments.requestRedemption(user, key, input)
+      ,'/api/exchange/redeem': async () => await payments.exchangeRedeem(user, key, input)
     };
     if (!actions[path]) throw bad(404, 'Endpoint not found');
     return reply(response, 200, await actions[path]());
