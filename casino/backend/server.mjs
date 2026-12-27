@@ -308,6 +308,7 @@ async function handle(request, response) {
     const actions = {
       '/api/play/bet': async () => await playEngine.play(user,key,input),
       '/api/play/blackjack': async () => await playEngine.blackjack(user,key,input),
+      '/api/play/blackjack/abandon': async () => await playEngine.abandonBlackjack(user,key,input),
       '/api/rounds/prepare': async () => await engine.prepare(user, input.clientSeed, key),
       '/api/rounds/bet': async () => await engine.bet(user, key, input),
       '/api/rounds/blackjack': async () => await engine.blackjack(user, key, input),

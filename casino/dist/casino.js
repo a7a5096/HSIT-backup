@@ -67,6 +67,7 @@ function selectedOptions(){
 function renderResult(result){
   if(!result||!result.result){$('gameMessage').textContent='The game response was incomplete. No balance change was applied.';return;}
   if(result.status==='active'){
+    if(!$('abandon')){const b=document.createElement('button');b.id='abandon';b.className='outline';b.textContent='Abandon and refund stake';b.addEventListener('click',abandonBlackjack);$('gameDialog').querySelector('.button-row').append(b);}
     app.active={id:result.id,step:result.step,asset:result.asset||app.active?.asset||app.asset,canDouble:result.result.player.length===2};$('bet').hidden=true;for(const id of ['hit','stand','double'])$(id).hidden=false;
     const cards=c=>c===null?'?':['A','2','3','4','5','6','7','8','9','10','J','Q','K'][c%13]+['♠','♥','♦','♣'][Math.floor(c/13)];
     $('gameStage').innerHTML='<div class="game-result"><p>Dealer</p><div class="cards">'+result.result.dealer.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div><p>Your hand · '+result.result.playerValue+'</p><div class="cards">'+result.result.player.map(c=>'<span class="mini-card">'+cards(c)+'</span>').join('')+'</div></div>';
@@ -101,6 +102,14 @@ async function wager(){
 async function blackjack(action){
   if(!app.active||app.busy)return;app.busy=true;['hit','stand','double'].forEach(id=>$(id).disabled=true);
   try{const result=await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action,stake:$('stake').value},crypto.randomUUID());renderResult(result);await loadWallet();}catch(e){$('gameMessage').textContent='Blackjack error: '+e.message;}finally{app.busy=false;['hit','stand'].forEach(id=>$(id).disabled=false);$('double').disabled=!!app.active&&!app.active.canDouble;}
+}
+async function abandonBlackjack(){
+  if(!app.active||app.busy||app.active.asset!=='PLAY')return;
+  if(!confirm('Abandon this hand and refund the stake?'))return;
+  app.busy=true;
+  try{renderResult(await api('/api/play/blackjack/abandon',{roundId:app.active.id,step:app.active.step,stake:$('stake').value},crypto.randomUUID()));await loadWallet();}
+  catch(e){$('gameMessage').textContent='Abandon error: '+e.message;}
+  finally{app.busy=false;}
 }
 const dueLabel=due=>{
   const left=Number(due)-Date.now();

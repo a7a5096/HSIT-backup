@@ -60,4 +60,17 @@ export class PlayEngine {
    return response;
   });
  }
+ async abandonBlackjack(player,key,input){
+  check(typeof key==='string'&&/^[a-zA-Z0-9_-]{16,100}$/.test(key),'Request key required');
+  return this.store.transaction(async()=>{
+   const round=await this.store.one('play_rounds',{id:input.roundId,player,status:'active'},{});
+   check(round,'No active play-token blackjack round');
+   const old=JSON.parse(round.response),stake=BigInt(round.stake||old.stake||input.stake||0);
+   check(stake>0n,'Invalid stake');
+   const response={...old,status:'settled',payout:String(stake),step:Number(old.step||0)+1,seed:round.seed};
+   await this.store.update('play_tokens',{player},{$inc:{balance:stake}});
+   await this.store.update('play_rounds',{id:round.id,status:'active'},{$set:{status:'settled',response:JSON.stringify(response)}});
+   return response;
+  });
+ }
 }
