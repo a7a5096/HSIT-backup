@@ -100,7 +100,7 @@ async function wager(){
 }
 async function blackjack(action){
   if(!app.active||app.busy)return;app.busy=true;['hit','stand','double'].forEach(id=>$(id).disabled=true);
-  try{const result=await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action},crypto.randomUUID());renderResult(result);await loadWallet();}catch(e){$('gameMessage').textContent='Blackjack error: '+e.message;}finally{app.busy=false;['hit','stand'].forEach(id=>$(id).disabled=false);$('double').disabled=!!app.active&&!app.active.canDouble;}
+  try{const result=await api(app.active.asset==='PLAY'?'/api/play/blackjack':'/api/rounds/blackjack',{roundId:app.active.id,step:app.active.step,action,stake:$('stake').value},crypto.randomUUID());renderResult(result);await loadWallet();}catch(e){$('gameMessage').textContent='Blackjack error: '+e.message;}finally{app.busy=false;['hit','stand'].forEach(id=>$(id).disabled=false);$('double').disabled=!!app.active&&!app.active.canDouble;}
 }
 const dueLabel=due=>{
   const left=Number(due)-Date.now();

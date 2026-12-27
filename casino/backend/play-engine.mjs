@@ -44,7 +44,7 @@ export class PlayEngine {
    check(Number(JSON.parse(round.response).step)===input.step,'Round changed');
    const old=JSON.parse(round.response);
    if(!round.stake||round.stake<=0n){
-    const recovered=BigInt(old.stake||0);
+    const recovered=BigInt(old.stake||input.stake||0);
     check(recovered>0n,'Invalid stake');
     await s.update('play_rounds',{id:round.id},{$set:{stake:recovered}});
     round.stake=recovered;
