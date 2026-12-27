@@ -252,11 +252,14 @@ async function handle(request, response) {
           game: 'blackjack',
           result: publicBlackjack(engine.unseal(row.state, row.id))
         } : null;
+        const playRow = await store.one('play_rounds', { player: user, status: 'active' }, {});
+        const playActive = playRow ? JSON.parse(playRow.response) : null;
         return reply(response, 200, {
           balances: await engine.balances(user),
           playTokens: String((await store.one('play_tokens',{player:user},{}))?.balance ?? 0n),
           exchangeBalance: String((await store.account('exchange:'+user,'UBT')).balance),
           active,
+          playActive,
           limits: await store.find("limits", {
             "player": user
           }, {

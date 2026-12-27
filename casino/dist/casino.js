@@ -235,7 +235,9 @@ async function initialize(){
     try{
       const pending=JSON.parse(sessionStorage.getItem('hsit-pending-bet')||'null');
       if(pending){const outcome=await api('/api/requests?key='+encodeURIComponent(pending.key));if(outcome.found){showGame(pending.input.game);renderResult(outcome.response);sessionStorage.removeItem('hsit-pending-bet');}else notify('A pending request needs reconciliation. New wagers remain blocked.');}
-      const account=await api('/api/account');if(account.active&&!app.active){showGame('blackjack');renderResult(account.active);}
+      const account=await api('/api/account');
+      const active=account.active||account.playActive;
+      if(active&&!app.active){app.asset=active.asset||app.asset;$('asset').value=app.asset;showGame('blackjack');renderResult(active);}
     }catch{}
   }
   if(app.signedIn)$('login').textContent='Sign out';
