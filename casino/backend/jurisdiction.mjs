@@ -35,6 +35,7 @@ export function requireAllowedLocation(player,env,now=Date.now()){
   checkProvince(jurisdiction,province(player.residence_province),'Residence');
   checkProvince(current,province(player.current_province),'Current location');
   const updated=BigInt(player.location_verified_at||0n), time=BigInt(now);
-  if(updated<=0n||updated>time||time-updated>3600000n)reject('Current location verification required');
+  const ttl=BigInt(Number(env.LOCATION_EVIDENCE_TTL_MS||3600000));
+  if(updated<=0n||updated>time||time-updated>ttl)reject('Current location verification required');
   return true;
 }

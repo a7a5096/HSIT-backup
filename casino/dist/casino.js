@@ -105,7 +105,7 @@ async function wager(){
     const result=await api('/api/rounds/bet',input,key);sessionStorage.removeItem('hsit-pending-bet');renderResult(result);await loadWallet();
   }catch(e){
     if(e.status&&e.status<500)sessionStorage.removeItem('hsit-pending-bet');
-    $('gameMessage').textContent=e.message+' Review activity before submitting another wager.';
+    $('gameMessage').textContent=e.message+(e.status&&e.status<500?'':' Review activity before submitting another wager.');
   }
   finally{app.busy=false;$('bet').disabled=(!app.ready&&app.asset!=='PLAY')||!!sessionStorage.getItem('hsit-pending-bet');}
 }

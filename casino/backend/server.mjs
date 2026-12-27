@@ -205,15 +205,20 @@ async function handle(request, response) {
     if (path === '/api/operations/player/verify' && modifying) {
       admin(request);
       const player=String(input.player||''), jurisdiction=String(input.jurisdiction||'').toUpperCase();
-      if (!player.startsWith('casino:') || !/^[A-Z]{2}$/.test(jurisdiction) || typeof input.evidenceReference!=='string' || input.evidenceReference.length<8) throw bad(400,'Valid player verification evidence is required');
+      if (!player.startsWith('casino:') || !/^[A-Z]{2}$/.test(jurisdiction)) throw bad(400,'Valid player required');
+      if (typeof input.evidenceReference!=='string' || input.evidenceReference.trim().length<8) throw bad(400,'Identity evidence reference required');
+      if (typeof input.locationEvidenceReference!=='string' || input.locationEvidenceReference.trim().length<8) throw bad(400,'Location evidence reference required');
       const location = operatorLocationEvidence(input, process.env);
       await store.insert('players',{id:player},true);
       await store.update('players',{id:player},{$set:{kyc:'approved',aml:'approved',age_verified:1n,...location,session_expires:Date.now()+Number(input.sessionMinutes||60)*60000,verification_reference:input.evidenceReference}});
       const supplied=input.limits||{};
+      const unit={BTC:8,ETH:18,USDT:6,UBT:6};
       for (const asset of ['BTC','ETH','USDT','UBT']) {
-        const x=supplied[asset]; if(!x) continue;
-        const parse=v=>BigInt(String(v));
-        const row={player,asset,daily_loss_limit:parse(x.dailyLoss),daily_wager_limit:parse(x.dailyWager),maximum_stake:parse(x.maximumStake)};
+        const scale=10n**BigInt(unit[asset]);
+        const fallback={dailyLoss:String(1000n*scale),dailyWager:String(5000n*scale),maximumStake:String(100n*scale)};
+        const x=supplied[asset]||{};
+        const parse=(v,f)=>BigInt(String(v===undefined||v===null||v===''?f:v));
+        const row={player,asset,daily_loss_limit:parse(x.dailyLoss,fallback.dailyLoss),daily_wager_limit:parse(x.dailyWager,fallback.dailyWager),maximum_stake:parse(x.maximumStake,fallback.maximumStake)};
         await store.insert('limits',row,true);
         await store.update('limits',{player,asset},{$set:row});
       }
@@ -223,6 +228,10 @@ async function handle(request, response) {
     if (path === '/api/operations/invites' && modifying) {
       admin(request);
       return reply(response, 201, await accessGate.createInvite({days: Number(input.days || 30)}));
+    }
+    if (path === '/api/operations/players' && request.method === 'GET') {
+      admin(request);
+      return reply(response, 200, await store.find('players', {}, { projection: { id:1, kyc:1, aml:1, jurisdiction:1, current_country:1, location_verified_at:1 }, sort: { id:1 }, limit:200 }));
     }
     const user = await identity.authenticate(request),
       key = request.headers['idempotency-key'];
@@ -255,6 +264,7 @@ async function handle(request, response) {
         const playRow = await store.one('play_rounds', { player: user, status: 'active' }, {});
         const playActive = playRow ? JSON.parse(playRow.response) : null;
         return reply(response, 200, {
+          id: user,
           balances: await engine.balances(user),
           playTokens: await playEngine.balance(user),
           exchangeBalance: String((await store.account('exchange:'+user,'UBT')).balance),
