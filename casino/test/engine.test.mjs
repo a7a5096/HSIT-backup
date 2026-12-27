@@ -5,7 +5,7 @@ import { Store, atomicAmount } from '../backend/store.mjs';
 import { Engine, releaseReadiness } from '../backend/engine.mjs';
 import { Payments, addBusinessHours } from '../backend/payments.mjs';
 import { rng, seedHash, resolveInstant, maxReturn, CATALOG, publicBlackjack, blackjackPayout, actBlackjack, handValue, WHEEL, PLINKO, PLINKO_DENOM } from '../backend/games.mjs';
-async function fixture() {
+async function fixture(fundingAsset = 'USDT') {
   const store = await makeStore();
   const env = Object.fromEntries(['LICENSE_ID','GAME_CERTIFICATION_REFERENCE','SECURITY_AUDIT_REFERENCE','MANUAL_VERIFICATION_POLICY_REFERENCE','WALLET_RECONCILIATION_REFERENCE'].map(k => [k, 'test-fixture-reference-not-production']));
   Object.assign(env, {
@@ -45,7 +45,7 @@ async function fixture() {
     "maximum_stake": 10000
   }, false);
   for (const owner of ['alice', 'house']) {
-    const account = await store.account(owner, 'USDT');
+    const account = await store.account(owner, fundingAsset);
     await store.insert("fundings", {
       "id": owner,
       "account": account.id,
@@ -115,11 +115,11 @@ test('same bet retries exactly once and rejects changed payload', async () => {
   const {
       engine,
       store
-    } = await fixture(),
+    } = await fixture('UBT'),
     r = await engine.prepare('alice', 'test-client-seed', 'prepare-key-0000001');
   const input = {
     roundId: r.id,
-    asset: 'USDT',
+    asset: 'UBT',
     amount: '0.01',
     game: 'dice',
     options: {
@@ -144,11 +144,11 @@ test('round ownership, self-exclusion and funding reserves enforce atomically', 
   const {
       engine,
       store
-    } = await fixture(),
+    } = await fixture('UBT'),
     r = await engine.prepare('alice', 'test-client-seed', 'prepare-key-0000001');
   const input = {
     roundId: r.id,
-    asset: 'USDT',
+    asset: 'UBT',
     amount: '0.01',
     game: 'lottery',
     options: {
@@ -156,11 +156,11 @@ test('round ownership, self-exclusion and funding reserves enforce atomically', 
     }
   };
   await assert.rejects(async () => await engine.bet('bob', 'wrong-user-key0001', input));
-  const house = await store.account('house', 'USDT');
-  await store.transfer(house.id,(await store.account('treasury','USDT')).id,house.balance,'test-reserve-removal','test');
-  const old = (await store.account('alice', 'USDT')).balance;
+  const house = await store.account('house', 'UBT');
+  await store.transfer(house.id,(await store.account('treasury','UBT')).id,house.balance,'test-reserve-removal','test');
+  const old = (await store.account('alice', 'UBT')).balance;
   await assert.rejects(async () => await engine.bet('alice', 'bet-key-0000000001', input), /Insufficient/);
-  assert.equal((await store.account('alice', 'USDT')).balance, old);
+  assert.equal((await store.account('alice', 'UBT')).balance, old);
   await engine.exclude('alice', 'exclude-key-000001', 1);
   await assert.rejects(async () => await engine.bet('alice', 'bet-key-0000000002', input), /self-excluded/);
 });
@@ -184,18 +184,18 @@ test('all instant games produce bounded reproducible results and conserve ledger
     const {
         engine,
         store
-      } = await fixture(),
+      } = await fixture('UBT'),
       r = await engine.prepare('alice', 'client-seed-12345', 'prepare-key-000001');
     const result = await engine.bet('alice', 'bet-key-0000000001', {
       roundId: r.id,
-      asset: 'USDT',
+      asset: 'UBT',
       amount: '0.01',
       game: game.id,
       options: options[game.id] || {}
     });
     assert.ok(result.payout >= 0n && result.payout <= maxReturn(game.id, 10000n, options[game.id] || {}));
     assert.equal((await store.sum("accounts", "balance", {}, "total")).total, 20000000000n);
-    assert.equal((await store.account(r.id, 'USDT', 'escrow')).balance, 0n);
+    assert.equal((await store.account(r.id, 'UBT', 'escrow')).balance, 0n);
   }
 });
 test('slot returns exhaustively match disclosed probabilities', () => {
@@ -256,13 +256,13 @@ test('blackjack uses persisted versioning and encrypted unrevealed shoe', async 
   const {
     engine,
     store
-  } = await fixture();
+  } = await fixture('UBT');
   let round;
   for (let i = 0; i < 30; i++) {
     const prepared = await engine.prepare('alice', 'client-seed-12345', 'prepare-key-00000' + i);
     const result = await engine.bet('alice', 'bet-key-00000000' + i, {
       roundId: prepared.id,
-      asset: 'USDT',
+      asset: 'UBT',
       amount: '0.001',
       game: 'blackjack',
       options: {}
@@ -290,7 +290,7 @@ test('blackjack uses persisted versioning and encrypted unrevealed shoe', async 
   });
   assert.equal(done.status, 'settled');
   assert.ok(done.proof.serverSeed);
-  assert.equal((await store.account(round.id, 'USDT', 'escrow')).balance, 0n);
+  assert.equal((await store.account(round.id, 'UBT', 'escrow')).balance, 0n);
   await assert.rejects(async () => await engine.blackjack('alice', 'action-key-0000002', {
     roundId: round.id,
     step: 1,
@@ -298,12 +298,12 @@ test('blackjack uses persisted versioning and encrypted unrevealed shoe', async 
   }));
 });
 test('concurrent identical bets commit once across independent MongoDB clients',async()=>{
- const {engine,store,env}=await fixture();
+ const {engine,store,env}=await fixture('UBT');
  const {mongoUri}=await import('./mongo-fixture.mjs');
  const other=await Store.open({CASINO_MONGODB_URI:mongoUri,CASINO_MONGODB_DATABASE:store.db.databaseName});
  try{
   const engine2=new Engine(other,env),r=await engine.prepare('alice','concurrent-client-seed','prepare-concurrent-001');
-  const input={roundId:r.id,asset:'USDT',amount:'0.001',game:'dice',options:{threshold:50}};
+  const input={roundId:r.id,asset:'UBT',amount:'0.001',game:'dice',options:{threshold:50}};
   const results=await Promise.all(Array.from({length:8},(_,i)=>(i%2?engine:engine2).bet('alice','concurrent-bet-key-001',input)));
   const normalized=v=>JSON.parse(JSON.stringify(v,(_,x)=>typeof x==='bigint'?String(x):x));
   for(const result of results)assert.deepEqual(normalized(result),normalized(results[0]));

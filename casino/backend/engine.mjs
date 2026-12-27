@@ -73,6 +73,7 @@ export class Engine {
     });
   }
   async eligible(player, asset, stake) {
+    assert(asset === 'UBT', 'Convert your crypto balance to UBT before wagering');
     const p = await this.store.one("players", {
       "id": player
     }, {});
@@ -274,6 +275,7 @@ export class Engine {
       const user = await s.account(player, input.asset),
         house = await s.account('house', input.asset),
         escrow = await s.account(round.id, input.asset, 'escrow');
+      assert(user.balance >= stake, 'Insufficient UBT balance. Convert crypto to UBT before wagering');
       const reserve = maximum > stake ? maximum - stake : 0n;
       await s.transfer(user.id, escrow.id, stake, 'game-stake', round.id);
       await s.transfer(house.id, escrow.id, reserve, 'game-liability', round.id);

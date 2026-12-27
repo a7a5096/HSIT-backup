@@ -55,7 +55,7 @@ function showGame(id){
   window.HSITEffects?.reset();
   const game=app.catalog.find(g=>g.id===id);if(!game)return;app.game=game;app.picks=[];
   $('gameName').textContent=game.name;$('gameCategory').textContent=game.category.toUpperCase();$('gameStage').innerHTML=art(id);$('gameOptions').innerHTML=options(id);$('roundAsset').textContent=app.asset;
-  $('gameRule').textContent=game.rule;$('gameRtp').textContent='Theoretical return: '+game.rtp;$('gameMessage').textContent=!app.signedIn?'You must sign in before playing.':app.asset==='PLAY'?'Free PLAY mode. Choose a stake to play.':app.ready?'Choose your stake and read the rules before playing.':'Real-money play is closed. Wallet and release verification are pending.';
+  $('gameRule').textContent=game.rule;$('gameRtp').textContent='Theoretical return: '+game.rtp;$('gameMessage').textContent=!app.signedIn?'You must sign in before playing.':app.asset==='PLAY'?'Free PLAY mode. Choose a stake to play.':app.ready?'Wagers require UBT. Convert crypto in your wallet if needed.':'Real-money play is closed. Wallet and release verification are pending.';
   $('bet').disabled=(!app.ready&&app.asset!=='PLAY')||(app.asset!=='PLAY'&&!!sessionStorage.getItem('hsit-pending-bet'));$('bet').hidden=false;for(const id of ['hit','stand','double'])$(id).hidden=true;
   $('proof').textContent='No wager submitted.';
   $('paytable').textContent=game.id==='plinko'?'13 bins; bin i multiplier = weight[i] × 4096 × 97 / '+app.plinkoDenom+'\nWeights: '+app.plinko.join(', '):game.id==='wheel'?'Segments: 16 × 0, 8 × 1, 4 × 2, 2 × 3, 1 × 4, 1 × 5':'';
@@ -83,6 +83,7 @@ function renderResult(result){
 }
 async function wager(){
   if((!app.ready&&app.asset!=='PLAY')||app.busy)return;if(!app.signedIn){$('gameMessage').textContent='You must sign in before playing.';notify('Sign in before playing.');return;}
+  if(app.asset!=='PLAY'&&app.asset!=='UBT'){$('gameMessage').textContent='Convert your crypto balance to UBT before wagering.';return;}
   const o=selectedOptions();if(['bingo','lottery'].includes(app.game.id)&&app.picks.length!==(app.game.id==='bingo'?5:3)){notify('Select the required number of numbers.');return;}
   app.busy=true;$('bet').disabled=true;
   try{
@@ -90,11 +91,18 @@ async function wager(){
       const result=await api('/api/play/bet',{asset:'PLAY',amount:$('stake').value,game:app.game.id,options:o,clientSeed:$('clientSeed').value},crypto.randomUUID());
       renderResult(result);await loadWallet();return;
     }
+    const amount=$('stake').value;
+    if(!/^(0|[1-9]\d*)(\.\d{1,6})?$/.test(amount)){throw Error('Enter a valid UBT stake (up to six decimal places).');}
+    const [whole,fraction='']=amount.split('.'),stake=BigInt(whole)*1000000n+BigInt(fraction.padEnd(6,'0'));
+    if(stake<=0n)throw Error('Enter a positive UBT stake.');
+    const account=await api('/api/account');
+    const ubt=BigInt(account.balances.find(b=>b.asset==='UBT')?.atomic||0);
+    if(ubt<stake){$('gameMessage').textContent='Insufficient UBT. Open Wallet and convert crypto to UBT before wagering.';return;}
     const prepared=await api('/api/rounds/prepare',{clientSeed:$('clientSeed').value},crypto.randomUUID());$('proof').textContent=JSON.stringify(prepared,null,2);
     // Retain this exact request + key for manual reconciliation on an ambiguous network failure.
-    const input={roundId:prepared.id,asset:app.asset,amount:$('stake').value,game:app.game.id,options:o},key=crypto.randomUUID();
+    const input={roundId:prepared.id,asset:'UBT',amount,game:app.game.id,options:o},key=crypto.randomUUID();
     sessionStorage.setItem('hsit-pending-bet',JSON.stringify({input,key}));
-    const result=await api('/api/rounds/bet',input,key);sessionStorage.removeItem('hsit-pending-bet');renderResult(result);
+    const result=await api('/api/rounds/bet',input,key);sessionStorage.removeItem('hsit-pending-bet');renderResult(result);await loadWallet();
   }catch(e){
     if(e.status&&e.status<500)sessionStorage.removeItem('hsit-pending-bet');
     $('gameMessage').textContent=e.message+' Review activity before submitting another wager.';
@@ -134,7 +142,7 @@ if(typeof setInterval==='function')setInterval(()=>{if(!app.signedIn)return;docu
 async function loadWallet(){
   const balances=['UBT','USDT','ETH','BTC'].map(asset=>({asset}));let playTokens=null,exchangeBalance=null;
   if(app.signedIn){try{const data=await api('/api/account');for(const b of data.balances){const row=balances.find(x=>x.asset===b.asset);if(row)Object.assign(row,b);}playTokens=data.playTokens;exchangeBalance=data.exchangeBalance;}catch(e){$('walletMessage').textContent=e.message;}}
-  const cards=balances.map(b=>'<div class="wallet-asset"><h3>'+b.asset+'</h3><strong>'+(b.atomic===undefined?'—':escape(fmt(b.atomic,b.decimals)))+'</strong><p>'+({USDT:'Ethereum · ERC20',ETH:'Ethereum',BTC:'Bitcoin',UBT:'Internal unit'})[b.asset]+'</p></div>');
+  const cards=balances.map(b=>'<div class="wallet-asset"><h3>'+b.asset+'</h3><strong>'+(b.atomic===undefined?'—':escape(fmt(b.atomic,b.decimals)))+'</strong><p>'+({USDT:'Ethereum · ERC20 · Convert to UBT to wager',ETH:'Ethereum · Convert to UBT to wager',BTC:'Bitcoin · Convert to UBT to wager',UBT:'Wagering balance'})[b.asset]+'</p></div>');
   if(playTokens!==null)cards.push('<div class="wallet-asset"><h3>PLAY</h3><strong>'+escape(playTokens)+'</strong><p>Free tokens · Not withdrawable</p></div>');
   if(exchangeBalance!==null)cards.push('<div class="wallet-asset"><h3>UBT · provider</h3><strong>'+escape(fmt(exchangeBalance,6))+'</strong><p>Credited for payout'+(app.exchangeUrl?' <a class="card-link" href="'+escape(app.exchangeUrl)+'" rel="noopener">Open ↗</a>':'')+'</p></div>');
   $('balances').innerHTML=cards.join('');
